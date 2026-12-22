@@ -79,16 +79,17 @@ describe('Terms & Agreement + signup enforcement', () => {
     insertedValues.length = 0;
   });
 
-  it('includes partner data sharing, event sponsor subscriber visibility, and third-party terms clauses', () => {
+  it('includes comprehensive partner data sharing, event sponsor subscriber visibility, and third-party terms clauses', () => {
     const fullText = JSON.stringify(TERMS_DOCUMENT).toLowerCase();
-    expect(TERMS_DOCUMENT.sections.length).toBeGreaterThanOrEqual(10);
+    expect(TERMS_DOCUMENT.sections.length).toBeGreaterThanOrEqual(16);
     expect(fullText).toContain('partners');
     expect(fullText).toContain('sponsors');
     expect(fullText).toContain('subscribers');
     expect(fullText).toContain('terms');
+    expect(fullText.length).toBeGreaterThan(8000);
   });
 
-  it('serves /api/terms and /terms cleanly', async () => {
+  it('serves /api/terms, /terms, and fixed /static/terms.js cleanly', async () => {
     const app = await createServer(mockBot);
     const apiRes = await app.inject({ url: '/api/terms' });
     expect(apiRes.statusCode).toBe(200);
@@ -97,9 +98,13 @@ describe('Terms & Agreement + signup enforcement', () => {
     const htmlRes = await app.inject({ url: '/terms' });
     expect(htmlRes.statusCode).toBe(200);
     expect(htmlRes.headers['content-type']).toContain('text/html');
+
+    const jsRes = await app.inject({ url: '/static/terms.js' });
+    expect(jsRes.statusCode).toBe(200);
+    expect(jsRes.body).toContain('...sections.map');
   });
 
-  it('blocks signup without acceptTerms === true and records terms acceptance when accepted', async () => {
+  it('blocks signup unless all three agreements are accepted and records terms acceptance when all accepted', async () => {
     const app = await createServer(mockBot);
     const initData = makeInitData(777001);
 
@@ -113,19 +118,36 @@ describe('Terms & Agreement + signup enforcement', () => {
     expect(missing.json().error).toMatch(/Terms/i);
     expect(insertedValues).toHaveLength(0);
 
-    const refused = await app.inject({
+    const partial = await app.inject({
       method: 'POST',
       url: '/api/signup',
       remoteAddress: '10.0.0.2',
-      payload: { initData, fullName: 'Test Student', batchYear: 2017, gender: 'male', acceptTerms: false },
+      payload: {
+        initData,
+        fullName: 'Test Student',
+        batchYear: 2017,
+        gender: 'male',
+        acceptTerms: true,
+        acceptPartnerTerms: true,
+        acceptSponsorTerms: false,
+      },
     });
-    expect(refused.statusCode).toBe(400);
+    expect(partial.statusCode).toBe(400);
+    expect(insertedValues).toHaveLength(0);
 
     const ok = await app.inject({
       method: 'POST',
       url: '/api/signup',
       remoteAddress: '10.0.0.3',
-      payload: { initData: makeInitData(777002), fullName: 'Test Student', batchYear: 2017, gender: 'male', acceptTerms: true },
+      payload: {
+        initData: makeInitData(777002),
+        fullName: 'Test Student',
+        batchYear: 2017,
+        gender: 'male',
+        acceptTerms: true,
+        acceptPartnerTerms: true,
+        acceptSponsorTerms: true,
+      },
     });
     expect(ok.statusCode).toBe(200);
     expect(ok.json().ok).toBe(true);

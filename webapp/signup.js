@@ -65,6 +65,23 @@ fetch('/api/terms')
     $('termsBox').textContent = 'Read our full Terms & Agreement at /terms.';
   });
 
+const consentIds = ['agreeTerms', 'agreePartners', 'agreeSponsors'];
+function consentSummary() {
+  const n = consentIds.filter((id) => $(id) && $(id).checked).length;
+  const el = $('agreeCount');
+  if (el) {
+    el.textContent = n === 3
+      ? '✓ All 3 required agreements accepted'
+      : `Required agreements: ${n} of 3 accepted (all 3 required to register)`;
+    el.style.color = n === 3 ? 'var(--good)' : 'var(--accent-hi)';
+  }
+  return n === 3;
+}
+consentIds.forEach((id) => {
+  if ($(id)) $(id).addEventListener('change', () => { consentSummary(); err(''); });
+});
+consentSummary();
+
 setTimeout(() => {
   auth = auth || resolveSignupAuth();
   if (!auth) {
@@ -85,8 +102,8 @@ $('f').addEventListener('submit', async (e) => {
   if (fullName.length < 2) return err('Please enter your full name.');
   if (!batchYear) return err('Please choose your batch year.');
   if (!g) return err('Please choose your gender.');
-  if (!$('agree').checked) {
-    return err('You must agree to the Terms & Agreement (including Partner & Event Sponsor terms) to join.');
+  if (!consentSummary()) {
+    return err('You must check ALL 3 boxes to agree to the Platform Terms, Partner Data Sharing & Terms, and Event Sponsor Terms before registering.');
   }
 
   $('go').disabled = true;
@@ -103,7 +120,9 @@ $('f').addEventListener('submit', async (e) => {
         gender: g.value,
         showName: $('show').checked,
         allowDm: $('dm').checked,
-        acceptTerms: true,
+        acceptTerms: $('agreeTerms').checked,
+        acceptPartnerTerms: $('agreePartners').checked,
+        acceptSponsorTerms: $('agreeSponsors').checked,
       }),
     });
     const data = await res.json().catch(() => ({}));

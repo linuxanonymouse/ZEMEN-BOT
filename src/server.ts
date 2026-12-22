@@ -29,6 +29,8 @@ const signupSchema = z.object({
   showName: z.boolean().default(true),
   allowDm: z.boolean().default(false),
   acceptTerms: z.literal(true),
+  acceptPartnerTerms: z.literal(true),
+  acceptSponsorTerms: z.literal(true),
 });
 
 export async function createServer(bot: Bot<Ctx>) {
@@ -106,10 +108,12 @@ export async function createServer(bot: Bot<Ctx>) {
     if (!cooldown(`ip:${req.ip}`, 1000)) return reply.code(429).send({ error: 'Too fast. Try again in a moment.' });
     const body = signupSchema.safeParse(req.body);
     if (!body.success) {
-      const termsMissing = body.error.issues.some((i) => i.path.includes('acceptTerms'));
+      const termsMissing = body.error.issues.some((i) =>
+        i.path.includes('acceptTerms') || i.path.includes('acceptPartnerTerms') || i.path.includes('acceptSponsorTerms'),
+      );
       return reply.code(400).send({
         error: termsMissing
-          ? 'You must read and agree to the Terms & Agreement (including Partner and Event Sponsor terms) to join.'
+          ? 'You must read and agree to ALL Terms & Agreements (Platform Terms, Partner Data Sharing & Terms, and Event Sponsor Terms) to join.'
           : 'Please fill in every field correctly.',
       });
     }

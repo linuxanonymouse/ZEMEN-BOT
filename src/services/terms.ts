@@ -1,84 +1,139 @@
-export const TERMS_VERSION = '2026-12-22-v1';
+export const TERMS_VERSION = '2026-12-22-v2';
 
 export type TermsSection = { title: string; paragraphs: string[] };
 
 export const TERMS_DOCUMENT = {
   version: TERMS_VERSION,
   effectiveDate: 'December 22, 2026',
-  title: 'CodeClub Arena & Zemen Labs — Terms of Service, Partner Data Sharing & Event Sponsor Agreement',
+  title: 'CodeClub Arena & Zemen Labs — Master Terms of Service, Partner Data Sharing & Event Sponsor Agreement',
   intro:
-    'Please read these Terms of Service, Partner Data Sharing Agreement, and Event Sponsor Terms ("Agreement") carefully before registering for or using CodeClub Arena (the "Platform", operated through our Telegram Bot, Mini App, QR Pass System, and Web Services). By checking the acceptance box and submitting your registration, you create a legally binding agreement with CodeClub Arena ("we", "us", "our"), our Technical & Operational Partners ("Partners"), and our Event Sponsors ("Sponsors"). If you do not agree to every section below, including the Terms and Agreements of our Partners and Sponsors, do not register or use the Platform.',
+    'PLEASE READ THIS ENTIRE MASTER AGREEMENT CAREFULLY BEFORE CREATING AN ACCOUNT OR PARTICIPATING IN ANY CODECLUB ARENA ACTIVITY. This Master Terms of Service, Partner Data Sharing Agreement, and Event Sponsor Subscriber Agreement ("Agreement") constitutes a legally binding multi-party contract between you ("User", "Member", "Subscriber", or "Participant") and CodeClub Arena / Zemen Labs ("Platform", "we", "us", or "our"), together with our authorized Technical & Operational Partners ("Partners") and our official Event Sponsors ("Sponsors"). By checking ALL required consent boxes and submitting registration, you unconditionally accept and agree to every clause of this Agreement as well as the separate Terms of Service, Privacy Policies, Data Processing Addenda, Codes of Conduct, and Event Rules of our Partners and Event Sponsors. If you do not agree to EVERY section below in full, you are strictly prohibited from registering or using the Platform.',
   sections: [
     {
-      title: '1. Acceptance of Terms & Binding Multi-Party Agreement',
+      title: '1. Preamble, Scope & Binding Multi-Party Acceptance',
       paragraphs: [
-        'By registering an account, accessing the Mini App, participating in quizzes or club events, or using your personal Club QR Pass, you acknowledge that you have read, understood, and unconditionally agreed to be bound by this Agreement in full.',
-        'IMPORTANT — ACCEPTANCE OF PARTNER & SPONSOR TERMS: You expressly understand and agree that consenting to this Agreement also constitutes your simultaneous review, acceptance, and agreement to the respective Terms of Service, User Agreements, Event Rules, and Privacy Policies of our authorized Partners and Event Sponsors. Where a Partner or Event Sponsor provides infrastructure, verification, analytics, prizes, or event hosting, their applicable terms govern your participation alongside this Agreement.',
+        '1.1 CodeClub Arena operates an interactive learning, coding challenge, peer-networking, and live event platform delivered through the official Telegram Bot, Telegram Mini App, Web Application, Admin Portal, and QR Pass Validation Infrastructure.',
+        '1.2 This Agreement governs every interaction you have with the Platform, including initial sign-up, quiz progression, XP and badge advancement, leaderboard participation, friend requests, Hidden Person Event Hunts, Club QR Pass issuance and scanning, and communications triggered through Telegram.',
+        '1.3 COMPLETE ACCEPTANCE REQUIRED: You must explicitly read and accept all three required consent acknowledgements on the registration screen—(a) Platform Terms & Community Conduct, (b) Partner Data Sharing & Partner Terms, and (c) Event Sponsor Subscriber Access & Sponsor Terms. Partial acceptance is invalid, and the registration system will refuse any sign-up missing full affirmative consent.',
       ],
     },
     {
-      title: '2. Information You Submit & Account Registration',
+      title: '2. Definitions & Interpretation',
       paragraphs: [
-        'During registration and ongoing use of the Platform, you voluntarily input and submit personal and profile data, including your full name, Ethiopian Calendar batch year, gender selection, Telegram numeric user ID, Telegram username, privacy preferences, quiz submissions, XP/badge progression, friend connections, event puzzle progress, and your unique Club QR Pass token ("User-Inputted Data").',
-        'You represent and warrant that all User-Inputted Data you provide is truthful, accurate, and belongs solely to you. Misrepresenting your identity, batch year, gender, or creating duplicate or automated accounts is strictly prohibited and may result in immediate account termination.',
+        '2.1 "User-Inputted Data" means any and all information entered, typed, selected, uploaded, scanned, or generated by you during registration and active participation—including your Full Name, Ethiopian Calendar Batch Year, Gender selection, Telegram numeric user ID, Telegram username, privacy toggles, language/track preferences, quiz and event answers, puzzle timestamps, XP totals, earned badge tiers, verified status, friend connections, event hunt meetups, and your rotating cryptographic Club QR Pass token.',
+        '2.2 "Partners" means third-party technology providers, cloud infrastructure hosts, database operators, security/anti-cheat vendors, analytics providers, campus club organizers, and academic/community collaborators engaged by CodeClub Arena to operate, protect, verify, and improve the Platform.',
+        '2.3 "Event Sponsors" or "Sponsors" means corporate, institutional, organizational, financial, prize-providing, or hiring sponsors supporting CodeClub Arena hackathons, workshops, coding leagues, meetups, and campus events.',
+        '2.4 "Subscribers" means registered members, event entrants, quiz participants, and opted-in community users of the Platform.',
       ],
     },
     {
-      title: '3. Sharing of User-Inputted Data with Partners (Platform Integrity & Smooth Experience)',
+      title: '3. Eligibility, Truthful Identity & Account Registration',
       paragraphs: [
-        'To ensure a smooth, reliable, secure, and fully working user experience, as well as to maintain the technical, educational, and operational integrity of the Platform, you expressly authorize and consent to our sharing, transmitting, storing, and processing of your User-Inputted Data with our trusted Technical, Infrastructure, Security, and Club Operations Partners.',
-        'Partners may use shared User-Inputted Data to: (a) host, scale, back up, and deliver bot, Mini App, and web services; (b) authenticate Telegram identities, prevent fraud, detect automated/cheating activity, and protect account integrity; (c) issue, validate, and verify Club QR Passes at physical and virtual check-ins; and (d) evaluate curriculum progress, feature reliability, and community engagement metrics.',
-        'By agreeing to these Terms, you confirm that you accept and agree to be bound by the applicable Terms of Service and Data Processing Agreements of these Partners as necessary to deliver the full working experience.',
+        '3.1 To create an account, you must hold an active, legitimate Telegram account and provide accurate registration details that honestly reflect your identity and academic cohort.',
+        '3.2 You represent and warrant that: (a) the name, batch year, and gender you enter are accurate; (b) you are registering solely for yourself and not on behalf of an automated script or third party; and (c) you will not create multiple or duplicate accounts to manipulate rankings, farm XP, or gain unfair advantages in live event hunts.',
+        '3.3 Certain profile attributes—specifically your gender segmentation and registration identity—cannot be self-modified after sign-up to preserve peer-visibility integrity. Attempting to spoof or bypass registration gates will result in immediate rejection or permanent removal.',
       ],
     },
     {
-      title: '4. Event Sponsors, Subscriber Visibility & Sponsor Terms',
+      title: '4. Exhaustive Inventory of User-Inputted Data Collected',
       paragraphs: [
-        'CodeClub Arena hosts hackathons, coding hunts, workshops, competitions, and community events supported by official Event Sponsors ("Sponsors"). To enable event coordination, attendance verification, prize distribution, mentorship, recruiting, and sponsorship fulfillment, you explicitly acknowledge and agree that Event Sponsors have visibility into and access to our subscribers and registered event participants.',
-        'Specifically, Event Sponsors may view and receive subscriber records and User-Inputted Data—including your registered name, batch year, Telegram username (when applicable), membership/verification status, badge tier, XP standing, and event participation or check-in status via your Club QR Pass.',
-        'SIMULTANEOUS ACCEPTANCE OF SPONSOR TERMS: By accepting this Agreement, you also agree to comply with and be bound by the official Event Terms, Code of Conduct, Eligibility Rules, and Privacy Notices of the respective Event Sponsors for any event or sponsored activity in which you participate or subscribe.',
+        '4.1 Identity & Cohort Information: Full name, Ethiopian Calendar batch year, gender selection, Telegram numeric ID, Telegram username, invite token origin (Club QR invite vs. direct link), and timestamped acceptance records for each version of this Agreement.',
+        '4.2 Educational & Activity Telemetry: Chosen programming track and active language, quiz submission attempts, correctness ratios, response timing, hints used, concept tips viewed, daily activity streaks, global XP, per-language XP, current badge tier, and badge achievement logs.',
+        '4.3 Networking & Event Records: Rotating personal Club QR Pass cryptographic tokens, QR scan verification logs, live event hunt stage completions, timestamps of discovered matches, verified networking meetups, friend requests, and administrative in-person verification timestamps.',
+        '4.4 Technical & Security Metadata: Authenticated session cookies, HMAC-signed Telegram Mini App initialization payloads, short-lived browser auth tokens, rate-limiting counters, IP addresses used on public endpoints, and anti-cheat anomaly indicators.',
       ],
     },
     {
-      title: '5. Club QR Pass & In-Person Verification',
+      title: '5. Sharing of User-Inputted Data with Partners (Smooth Operation & Platform Integrity)',
       paragraphs: [
-        'Upon completing registration, the Platform assigns you a unique personal Club QR Pass containing a cryptographic verification token. You are responsible for keeping your QR token confidential except when presenting it to authorized club admins, Partners, or Event Sponsors for check-in or badge verification.',
-        'Admins and authorized event personnel may scan your QR Pass via our web validator to verify your active registration, batch, and badge status. Badges at Platinum tier and above require in-person verification.',
+        '5.1 ESSENTIAL INFRASTRUCTURE & INTEGRITY SHARING: To guarantee a smooth, responsive, uninterrupted, and fully working user experience across Telegram iOS, Android, Desktop, and Web browsers—and to uphold the technical, educational, and competitive integrity of CodeClub Arena—you expressly authorize and consent to our sharing, transmitting, storing, and processing of your User-Inputted Data with our authorized Partners.',
+        '5.2 Permitted Partner Processing Purposes include without limitation: (a) server hosting, PostgreSQL persistence, encrypted TLS termination, DNS/proxy routing, and uptime monitoring; (b) cryptographic verification of Telegram identities, anti-spam rate limiting, CSRF defense, and automated detection of quiz cheating or token abuse; (c) in-person and digital validation of personal Club QR Passes and event attendance; and (d) curriculum analytics, bug diagnostics, performance optimization, and community reporting.',
+        '5.3 Without this Partner data-sharing authorization, core functionality—including authentication, QR scanning, leaderboard updates, and real-time Telegram notifications—cannot be provided. Accordingly, agreement to Partner data sharing is an indispensable condition of membership.',
       ],
     },
     {
-      title: '6. Community Privacy Rules & Same-Gender Visibility',
+      title: '6. Simultaneous Acceptance of Partners’ Terms & Agreements',
       paragraphs: [
-        'Within student-facing features (such as leaderboards, peer suggestions, friend requests, and the Hidden Person Event Game), visibility between students is segmented by your selected gender according to club community policy. You agree to respect the privacy and boundaries of all fellow members and never attempt to bypass visibility filters or scrape member records.',
-        'Note that administrative staff, authorized Partners, and Event Sponsors operate under administrative and sponsorship access scopes rather than student-to-student visibility filters.',
+        '6.1 BINDING EFFECT OF PARTNER AGREEMENTS: By accepting this Agreement during registration, you expressly acknowledge, accept, and agree to be bound by the applicable Terms of Service, Acceptable Use Policies, Security Policies, and Privacy Agreements of each authorized Partner used to deliver, secure, or operate CodeClub Arena services.',
+        '6.2 Where a Partner introduces updated operational terms or platform requirements required to maintain service compatibility or security compliance, your continued use of CodeClub Arena constitutes ongoing acceptance of those Partner terms.',
+        '6.3 You agree never to misuse Partner-hosted endpoints, exploit infrastructure APIs, perform unauthorized vulnerability scanning against Partner servers, or violate any third-party dependency rules connected to your access.',
       ],
     },
     {
-      title: '7. Acceptable Use, Academic Integrity & Fair Play',
+      title: '7. Event Sponsors & Subscriber Visibility Rights',
       paragraphs: [
-        'You agree not to use bots, scripts, automated answer solvers, multi-account farming, credential sharing, brute-force attacks, or reverse-engineering against the Platform, its APIs, or its QR validation systems.',
-        'We reserve the right to flag, audit, downgrade XP, revoke badges, suspend, or permanently ban any account suspected of cheating, harassing members, abusing event systems, or violating Partner or Event Sponsor terms.',
+        '7.1 SPONSOR ACCESS TO SUBSCRIBER DATA: CodeClub Arena regularly partners with official Event Sponsors who fund prizes, venues, learning resources, hackathons, networking challenges, and career initiatives. By registering and subscribing to CodeClub Arena, you explicitly understand, consent, and agree that our Event Sponsors can see, access, and review information about our subscribers and registered event participants.',
+        '7.2 Scope of Sponsor Visibility: Information accessible to authorized Event Sponsors may include your User-Inputted Data such as your full name, batch year, Telegram username, active/verified membership standing, badge tier, XP leaderboard performance, track/language focus, and event participation or QR check-in confirmations.',
+        '7.3 Purpose of Sponsor Visibility: Event Sponsors use subscriber visibility to verify prize and swag eligibility, confirm physical/event attendance via Club QR Passes, evaluate community growth and sponsorship impact, coordinate workshops or recruiting outreach, and prevent duplicate or fraudulent prize claims.',
       ],
     },
     {
-      title: '8. Data Security, Retention & User Rights',
+      title: '8. Simultaneous Agreement to Event Sponsors’ Terms & Agreements',
       paragraphs: [
-        'We apply industry-standard technical safeguards—including HMAC-signed Telegram authentication, single-use admin tokens, encrypted HTTPS transport, CSRF origin checks, and role-based access controls—to protect your data. However, no internet service is 100% immune to risk, and you use the Platform at your own discretion.',
-        'Your User-Inputted Data is retained for as long as your club membership remains active or as required by club operations, Partners, and Event Sponsors for event records and integrity audits. You may request account deactivation or data review by contacting club administrators directly.',
+        '8.1 BINDING ACCEPTANCE OF SPONSOR TERMS: Agreeing to this Master Agreement also constitutes your direct, simultaneous review and legally binding acceptance of the respective Event Terms, Official Contest Rules, Privacy Notices, Media/Recruiting Disclaimers, and Codes of Conduct published or applied by our Event Sponsors for sponsored events, challenges, or subscriber benefits.',
+        '8.2 You acknowledge that specific sponsored prizes, scholarships, internships, certificates, or hackathon entries may carry additional Sponsor eligibility criteria (such as minimum verification status, academic standing, or in-person QR check-in).',
+        '8.3 Neither CodeClub Arena nor any Event Sponsor is obligated to award any prize or benefit where registration data is inaccurate, unverified, or obtained in violation of Platform or Sponsor rules.',
       ],
     },
     {
-      title: '9. Disclaimers & Limitation of Liability',
+      title: '9. Personal Club QR Pass & Automatic Rotating Tokens',
       paragraphs: [
-        'The Platform, quizzes, event games, and QR services are provided on an "AS IS" and "AS AVAILABLE" basis without warranties of any kind, whether express or implied, including uninterrupted availability, error-free operation, or fitness for a particular purpose.',
-        'To the maximum extent permitted by applicable law, CodeClub Arena, its student organizers, Partners, and Event Sponsors shall not be liable for any indirect, incidental, consequential, or special damages arising from your use of the Platform, event participation, or third-party Partner/Sponsor interactions.',
+        '9.1 Upon successful signup, the Platform generates a unique personal Club QR Pass backed by a high-entropy cryptographic member token. You may view your pass at any time using `/myqr` in the Telegram bot or inside the **Profile** tab of the Mini App.',
+        '9.2 DYNAMIC EVENT HUNT ROTATION: During live Hidden Person Event Hunts, once another verified participant finds you in person and validates your QR Pass, the Platform immediately invalidates and rotates your `memberToken` to a brand-new cryptographic QR code so you can continue networking safely without replay risk.',
+        '9.3 You agree not to share screenshots of your active QR Pass publicly online for remote farming, sell or transfer your QR Pass, or attempt to forge, guess, brute-force, or replay another member’s token.',
       ],
     },
     {
-      title: '10. Modifications to This Agreement & Governing Contact',
+      title: '10. Interactive Quests, Hidden Person Event Hunts & Networking XP',
       paragraphs: [
-        'We may update these Terms, the list of operational Partners, or Event Sponsor arrangements from time to time. Material updates will be reflected by an updated version date on this page and inside the Bot/Mini App. Continued use of the Platform after updates constitutes acceptance of the revised Terms.',
-        'If you have questions regarding this Agreement, data sharing with Partners, or Event Sponsor terms, contact the CodeClub Arena organizing team via the official club Telegram channels.',
+        '10.1 When an admin launches a live event from the Admin Portal, eligible active members may enter the Event Game, solve assigned puzzles, and receive anonymous clues (batch, track, language, badge tier—without revealing the target’s name) to locate an assigned peer in person.',
+        '10.2 Once located, scanning the found person’s Club QR Pass confirms the match, reveals identities, refreshes the target’s QR Pass automatically, and awards equal Networking XP bonuses to both the hunter and the found member.',
+        '10.3 Club Administrators control event lifecycle phases ("Coming Soon", "Live", and "Ended") and may pause, modify, or conclude any round at their sole discretion to protect fairness or venue logistics.',
+      ],
+    },
+    {
+      title: '11. Community Privacy Boundaries & Same-Gender Visibility Policy',
+      paragraphs: [
+        '11.1 Within student-facing interactive views—including `/leaderboard`, `/behind`, peer suggestions, friend lists, and Hidden Person Event Hunts—peer visibility is strictly filtered by matching gender in accordance with community policy.',
+        '11.2 Your optional privacy toggles ("Show my name to club members" and "Allow club members to message me") control how fellow students see your identity on student-facing screens. However, you understand and agree that these student-facing display toggles do NOT restrict authorized Club Administrators, operational Partners, or official Event Sponsors from accessing subscriber and verification records as described in Sections 5 and 7.',
+      ],
+    },
+    {
+      title: '12. Acceptable Use, Security Rules & Anti-Cheat Enforcement',
+      paragraphs: [
+        '12.1 You must NOT: (a) run bots, headless browsers, scrapers, or auto-answer scripts; (b) inspect, replay, or tamper with `tgWebAppData`, `br.` browser tokens, or `/api/admin` endpoints; (c) impersonate an administrator, Partner representative, or Event Sponsor; or (d) harass, intimidate, dox, or spam other club subscribers.',
+        '12.2 The Platform uses automated timing checks, rate limits, cryptographic signature validation, and heuristic cheating flags (`flags`) reviewed by admins. Suspicious speed, repeated identical brute-force inputs, or unauthorized QR scanning will trigger review.',
+        '12.3 Badges at Platinum tier and higher are gated until an authorized admin performs an in-person verification check.',
+      ],
+    },
+    {
+      title: '13. Moderation, Suspension, Account Removal & Reset Rights',
+      paragraphs: [
+        '13.1 Club Administrators reserve full authority to approve, verify, unverify, suspend, ban, or permanently remove and reset any member account at any time, with or without prior notice, for cheating, rule violations, inaccurate profile details, testing cleanup, or safety concerns.',
+        '13.2 If your account is banned for abuse, access is immediately revoked across the Bot, Mini App, and QR Scanner. If your account is removed and reset by an admin, your historical XP, badges, submissions, and event logs are permanently cleared, and you will be required to re-read and re-accept the latest version of this Agreement if you sign up again.',
+      ],
+    },
+    {
+      title: '14. Data Retention, Security Controls & Deletion Requests',
+      paragraphs: [
+        '14.1 We enforce technical security controls including HTTPS/TLS encryption, HMAC-SHA256 verification of Telegram payloads, constant-time signature comparisons, HttpOnly `SameSite=Strict` admin cookies, strict Content-Security-Policy headers, and non-privileged server processes.',
+        '14.2 While we work diligently with our Partners to protect stored User-Inputted Data, no digital transmission or database system can be guaranteed 100% immune from all security risks.',
+        '14.3 User-Inputted Data is retained for active community operations, academic term records, anti-cheat auditing, and Partner/Sponsor verification needs unless deleted via administrative account removal.',
+      ],
+    },
+    {
+      title: '15. No Warranties & Limitation of Liability',
+      paragraphs: [
+        '15.1 THE CODECLUB ARENA PLATFORM, TELEGRAM BOT, MINI APP, QR VALIDATOR, QUIZZES, AND EVENT SERVICES ARE PROVIDED STRICTLY ON AN "AS IS" AND "AS AVAILABLE" BASIS WITHOUT ANY EXPRESS, IMPLIED, OR STATUTORY WARRANTIES—INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, OR UNINTERRUPTED UPTIME.',
+        '15.2 TO THE FULLEST EXTENT PERMITTED BY LAW, CODECLUB ARENA, ZEMEN LABS, STUDENT ORGANIZERS, PARTNERS, AND EVENT SPONSORS SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, REPUTATIONAL, OR DATA-LOSS DAMAGES RESULTING FROM YOUR PARTICIPATION, PLATFORM DOWNTIME, QR SCAN FAILURES, OR ANY INTERACTION WITH PARTNERS OR SPONSORS.',
+      ],
+    },
+    {
+      title: '16. Amendments, Severability & Governing Club Authority',
+      paragraphs: [
+        '16.1 CodeClub Arena may revise this Master Agreement at any time by publishing an updated version number (`version`) and effective date on `/terms` and `/api/terms`. Continued participation after updates constitutes acceptance of the amended Agreement.',
+        '16.2 If any clause of this Agreement is held invalid or unenforceable, all remaining sections—including Partner data sharing, Event Sponsor subscriber visibility, and simultaneous third-party term acceptance—shall remain in full force and effect.',
+        '16.3 For questions regarding this Agreement, data sharing with Partners, Event Sponsor access, or account resets, please contact a verified CodeClub Arena organizer through our official Telegram channels.',
       ],
     },
   ] satisfies TermsSection[],

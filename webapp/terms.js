@@ -16,22 +16,39 @@ const h = (tag, props, ...kids) => {
 };
 
 fetch('/api/terms')
-  .then((r) => r.json())
+  .then((r) => {
+    if (!r.ok) throw new Error('load_failed');
+    return r.json();
+  })
   .then((doc) => {
-    root.replaceChildren(
+    const sections = Array.isArray(doc.sections) ? doc.sections : [];
+    const nodes = [
       h('header', { class: 'terms-head' },
         h('img', { src: '/static/assets/logo.jpg', alt: 'CodeClub logo' }),
         h('div', null,
-          h('h1', null, doc.title),
-          h('p', null, `Effective: ${doc.effectiveDate} · Version ${doc.version}`))),
-      h('section', { class: 'card' },
-        h('p', null, doc.intro)),
-      doc.sections.map((sec) =>
-        h('section', { class: 'card terms-sec' },
+          h('h1', null, doc.title || 'Terms & Agreement'),
+          h('p', null, `Effective: ${doc.effectiveDate} · Version ${doc.version} · ${sections.length} Sections`))),
+      h('section', { class: 'card terms-sec' },
+        h('p', null, doc.intro),
+        h('p', { class: 'small muted' }, 'Registration requires explicit agreement to ALL Platform Terms, Partner Data Sharing & Terms, and Event Sponsor Subscriber Visibility & Terms.')),
+      ...sections.map((sec, idx) =>
+        h('section', { class: 'card terms-sec', id: 'sec-' + (idx + 1) },
           h('h2', null, sec.title),
-          sec.paragraphs.map((p) => h('p', null, p)))),
+          ...(Array.isArray(sec.paragraphs) ? sec.paragraphs : []).map((p) => h('p', null, p)))),
       h('div', { class: 'terms-foot' },
-        h('button', { class: 'btn ghost', onclick: () => { if (history.length > 1) history.back(); else window.close(); } }, 'Back')));
+        h('button', {
+          class: 'btn ghost',
+          type: 'button',
+          onclick: () => {
+            if (history.length > 1) history.back();
+            else {
+              window.close();
+              location.href = '/signup';
+            }
+          },
+        }, 'Back to Sign Up')),
+    ];
+    root.replaceChildren(...nodes);
   })
   .catch(() => {
     root.replaceChildren(h('div', { class: 'card' }, h('p', null, 'Could not load Terms & Agreement. Please refresh.')));
