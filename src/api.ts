@@ -361,9 +361,15 @@ export async function registerApi(app: FastifyInstance, notify: Notify) {
         if (r.kind === 'verified') {
           notify(
             r.target.telegramId,
-            `🤝 You were just found & verified via QR scan! Your Profile QR Pass has automatically refreshed to a new code so you can keep networking. (/myqr)`,
+            `🤝 You were just found & verified via QR scan!\n+${r.targetXpGain} XP Networking Bonus earned!\n\nYour Profile QR Pass has automatically refreshed to a new code so you can keep networking. (/myqr)`,
           );
-          return { result: 'verified', target: { name: r.target.name, batchYear: r.target.batchYear }, rounds: r.rounds, view: await eventView(s, { openWindow: false }) };
+          return {
+            result: 'verified',
+            target: { name: r.target.name, batchYear: r.target.batchYear },
+            rounds: r.rounds,
+            xpGain: r.xpGain,
+            view: await eventView(s, { openWindow: false }),
+          };
         }
         return { result: r.kind, view: await eventView(s, { openWindow: false }) };
       });

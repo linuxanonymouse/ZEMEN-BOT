@@ -1,12 +1,14 @@
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { eventGames, eventPlayers, events, languages, students, tracks, type EventPuzzle, type Student } from '../db/schema.js';
+import { badgesLog, eventGames, eventPlayers, events, languages, students, tracks, type EventPuzzle, type Student } from '../db/schema.js';
 import { visiblePeers } from '../db/visibility.js';
+import { badgeRank, effectiveBadge } from './badges.js';
 import { isCorrect, pickTarget, promptBlocks, puzzlesFor, rng, STAGES, type GameDraft, type PromptBlock } from './eventPuzzles.js';
 import { newMemberToken, parseScanInput } from './memberQr.js';
 
 export const ANSWER_WINDOW_MS = 30 * 60_000;
 export const TRY_COOLDOWN_MS = 2000;
+export const NETWORKING_XP = 50;
 
 export type EventRow = typeof events.$inferSelect;
 export type PlayerRow = typeof eventPlayers.$inferSelect;
@@ -374,13 +376,20 @@ export async function submitAnswer(me: Student, text: string, opts: { open?: boo
 
 export type ScanTargetResult =
   | { kind: 'no_event' | 'not_ready' | 'invalid_qr' | 'already_verified' | 'wrong_person' }
-  | { kind: 'verified'; target: { name: string; batchYear: number; telegramId: number }; rounds: number };
+  | {
+      kind: 'verified';
+      target: { name: string; batchYear: number; telegramId: number };
+      rounds: number;
+      xpGain: number;
+      targetXpGain: number;
+    };
 
 /**
  * Validates a scanned personal Club QR Pass against the player's assigned hidden target.
  * - Accepts ONLY cryptographic `memberToken` QR payloads (never numeric Telegram IDs).
+ * - Rotates the claimed target's QR token immediately so they can keep networking.
+ * - Awards `NETWORKING_XP` points to BOTH the hunter and the found person.
  * - Never reveals who an incorrect QR belongs to (`wrong_person`).
- * - Enforces same-gender `visiblePeers` isolation.
  */
 export async function verifyTargetScan(me: Student, rawCode: string): Promise<ScanTargetResult> {
   const event = await currentEvent();
@@ -409,9 +418,29 @@ export async function verifyTargetScan(me: Student, rawCode: string): Promise<Sc
       return { kind: 'wrong_person' };
     }
 
-    // Rotate the claimed target's QR token immediately so screenshots cannot be reused and they can keep networking.
+    // Rotate target's QR token immediately AND award networking XP to both target and hunter.
     const nextToken = newMemberToken();
-    await tx.update(students).set({ memberToken: nextToken }).where(eq(students.id, scanned.id));
+    const targetNewXp = scanned.xp + NETWORKING_XP;
+    const targetNewBadge = effectiveBadge(targetNewXp, !!scanned.verifiedAt);
+    await tx
+      .update(students)
+      .set({ memberToken: nextToken, xp: targetNewXp, badge: targetNewBadge })
+      .where(eq(students.id, scanned.id));
+    if (badgeRank(targetNewBadge) > badgeRank(scanned.badge)) {
+      await tx.insert(badgesLog).values({ studentId: scanned.id, badge: targetNewBadge });
+    }
+
+    const [freshMe] = await tx.select().from(students).where(eq(students.id, me.id));
+    const curMe = freshMe ?? me;
+    const hunterNewXp = curMe.xp + NETWORKING_XP;
+    const hunterNewBadge = effectiveBadge(hunterNewXp, !!curMe.verifiedAt);
+    await tx
+      .update(students)
+      .set({ xp: hunterNewXp, badge: hunterNewBadge })
+      .where(eq(students.id, curMe.id));
+    if (badgeRank(hunterNewBadge) > badgeRank(curMe.badge)) {
+      await tx.insert(badgesLog).values({ studentId: curMe.id, badge: hunterNewBadge });
+    }
 
     const met = [...p.met, { targetId: scanned.id, at: new Date().toISOString() }];
     const [updated] = await tx.update(eventPlayers).set({ met }).where(eq(eventPlayers.id, p.id)).returning();
@@ -420,6 +449,8 @@ export async function verifyTargetScan(me: Student, rawCode: string): Promise<Sc
       kind: 'verified',
       target: { name: scanned.fullName, batchYear: scanned.batchYear, telegramId: scanned.telegramId },
       rounds: (updated ?? p).met.length,
+      xpGain: NETWORKING_XP,
+      targetXpGain: NETWORKING_XP,
     };
   });
 }

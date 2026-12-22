@@ -487,6 +487,9 @@ function eventScreen() {
                 h('span', null, 'Open camera to scan their Profile QR code, upload a photo, or paste their token.'))),
         S.evCamErr ? h('div', { class: 'ev-err', role: 'alert' }, S.evCamErr) : null,
         h('div', { class: 'ev-scan-btns' },
+          tg && typeof tg.showScanQrPopup === 'function'
+            ? h('button', { class: 'btn primary small', onclick: openTgQrScanner }, '⚡ Quick QR Scan')
+            : null,
           S.evScanning
             ? h('button', { class: 'btn ghost small', onclick: () => { stopEvCamera(); render(); } }, 'Stop Camera')
             : h('button', { class: 'btn primary small', onclick: startEvCamera }, 'Scan QR Camera'),
@@ -504,8 +507,8 @@ function eventScreen() {
       h('section', { class: 'plate reveal' },
         h('div', { class: 'plate-level' }, 'QR Verified · Match Confirmed!'),
         r ? h('div', { class: 'reveal-name' }, r.name) : h('div', { class: 'reveal-name' }, 'Ask an admin'),
-        r ? h('div', { class: 'plate-next' }, 'Batch ' + r.batchYear + ' E.C.') : h('div', { class: 'plate-next' }, 'That person is no longer available.')),
-      h('p', null, 'Awesome networking! Their Profile QR Pass rotated automatically. Ready for your next hidden match?'),
+        r ? h('div', { class: 'plate-next' }, 'Batch ' + r.batchYear + ' E.C. · +50 XP Networking Bonus') : h('div', { class: 'plate-next' }, 'That person is no longer available.')),
+      h('p', null, 'You both earned +50 XP for networking, and their Profile QR Pass rotated automatically. Ready for your next hidden match?'),
       h('p', { class: 'small muted' }, `People verified so far: ${v.rounds || 1}. Seen anytime in Profile.`),
       h('button', { class: 'btn primary block', disabled: S.busy, onclick: nextRoundNow }, 'Continue to next person'));
   }
@@ -943,6 +946,21 @@ function handleEvQrImage(e) {
   img.src = url;
 }
 
+function openTgQrScanner() {
+  if (!tg || typeof tg.showScanQrPopup !== 'function') return startEvCamera();
+  try {
+    tg.showScanQrPopup({ text: 'Scan your hidden person’s Profile QR Pass' }, (text) => {
+      if (!text) return;
+      try { tg.closeScanQrPopup(); } catch { /* ignore */ }
+      S.evScanInput = text;
+      sendEventScan(text);
+      return true;
+    });
+  } catch {
+    startEvCamera();
+  }
+}
+
 async function sendEventScan(raw) {
   const code = (raw || '').trim();
   if (!code || S.busy) return;
@@ -953,7 +971,7 @@ async function sendEventScan(raw) {
     if (r.result === 'verified') {
       stopEvCamera();
       haptic('ok');
-      toast('Verified! You found ' + r.target.name + '!');
+      toast(`Verified ${r.target.name}! +${r.xpGain || 50} XP earned!`);
       S.evScanInput = '';
       refreshMe();
     } else if (r.result === 'wrong_person') {
@@ -1088,6 +1106,11 @@ async function boot() {
   try {
     S.me = await api('/me');
     loadMyQr();
+    const startTab = new URLSearchParams(location.search).get('tab');
+    if (startTab === 'event' || startTab === 'profile' || startTab === 'play' || startTab === 'learn' || startTab === 'ranks') {
+      go(startTab);
+      return;
+    }
   } catch (e) {
     S.gate =
       e.code === 'not_registered' ? ['Join the club first', 'Open the bot and finish sign-up first, then reopen the app.']

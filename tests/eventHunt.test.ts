@@ -88,7 +88,7 @@ vi.mock('../src/db/client.js', () => {
       return '';
     }
   };
-  const makeQuery = () => ({
+  const makeQuery = (inTx = false) => ({
     from: (tbl: unknown) => {
       const name = resolveTable(tbl);
       const exec = async () => {
@@ -100,6 +100,9 @@ vi.mock('../src/db/client.js', () => {
             state.nextScanToken = null;
             const hit = state.students.find((s) => s.memberToken === tok && s.id !== 1);
             return hit ? [hit] : [];
+          }
+          if (inTx) {
+            return state.students[0] ? [state.students[0]] : [];
           }
           // Return target student (id 2) for targetClues lookup, else hunter (id 1)
           const target = state.students.find((s) => s.id === 2);
@@ -121,7 +124,7 @@ vi.mock('../src/db/client.js', () => {
   });
   return {
     db: {
-      select: makeQuery,
+      select: () => makeQuery(false),
       execute: async () => [],
       update: () => ({
         set: () => ({
@@ -133,11 +136,17 @@ vi.mock('../src/db/client.js', () => {
       transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
         fn({
           execute: async () => [],
-          select: makeQuery,
+          select: () => makeQuery(true),
+          insert: () => ({ values: async () => [] }),
           update: () => ({
             set: (vals: Record<string, unknown>) => {
               if ('memberToken' in vals && typeof vals.memberToken === 'string') {
                 state.students[1]!.memberToken = vals.memberToken;
+                if (typeof vals.xp === 'number') state.students[1]!.xp = vals.xp;
+                if (typeof vals.badge === 'string') state.students[1]!.badge = vals.badge;
+              } else if ('xp' in vals && typeof vals.xp === 'number') {
+                state.students[0]!.xp = vals.xp;
+                if (typeof vals.badge === 'string') state.students[0]!.badge = vals.badge;
               }
               return {
                 where: () => ({
@@ -233,7 +242,7 @@ describe('Blind Event Hunt, Coming Soon Gate & Rotating QR Verification', () => 
     const wrongPerson = await verifyTargetScan(me as never, 'https://arena.example.com/scanner?token=token_other_33333333333');
     expect(wrongPerson.kind).toBe('wrong_person');
 
-    // 4. Validating Kaleab's QR token succeeds AND immediately rotates Kaleab's memberToken
+    // 4. Validating Kaleab's QR token succeeds, rotates Kaleab's memberToken, and awards networking XP to both players
     const oldToken = state.students[1]!.memberToken!;
     state.nextScanToken = oldToken;
     const ok = await verifyTargetScan(me as never, `https://arena.example.com/scanner?token=${oldToken}`);
@@ -241,8 +250,12 @@ describe('Blind Event Hunt, Coming Soon Gate & Rotating QR Verification', () => 
       kind: 'verified',
       target: { name: 'Kaleab Target', batchYear: 2018 },
       rounds: 1,
+      xpGain: 50,
+      targetXpGain: 50,
     });
     expect(state.students[1]!.memberToken).not.toBe(oldToken);
+    expect(state.students[0]!.xp).toBe(650);
+    expect(state.students[1]!.xp).toBe(650);
     expect(state.players[0]!.met).toHaveLength(1);
 
     // 5. Replaying the same scan is rejected (already_verified)

@@ -1,10 +1,12 @@
 import { InlineKeyboard, type Bot } from 'grammy';
 import type { Ctx } from './bot.js';
+import { signBrowserToken } from './auth/initData.js';
 import { config } from './config.js';
 import { db } from './db/client.js';
 import { tracks, type Student } from './db/schema.js';
 import { isAdmin } from './services/admins.js';
 import { parseGame } from './services/eventPuzzles.js';
+import { parseScanInput } from './services/memberQr.js';
 import {
   createEvent,
   createGame,
@@ -163,6 +165,46 @@ const clueLines = (c: TargetClues, note: string) =>
 const WAIT_TEXT =
   '🎉 <b>You solved everything!</b>\n\nBut nobody else of your group has joined yet, so your hidden person is not here yet. I will message you with clues the moment they join.';
 
+function scanKeyboard(student?: Pick<Student, 'telegramId' | 'username' | 'fullName'>) {
+  const kb = new InlineKeyboard();
+  if (config.PUBLIC_URL) {
+    const url = `${config.PUBLIC_URL}/app?tab=event`;
+    kb.webApp('📷 Scan Their QR Pass', url);
+    if (student && config.PUBLIC_URL.startsWith('https://')) {
+      const tok = signBrowserToken({ id: student.telegramId, username: student.username ?? undefined, firstName: student.fullName }, config.BOT_TOKEN);
+      kb.row().url('🌐 Open Scanner (Browser)', `${url}#auth=${tok}`);
+    }
+    kb.row();
+  }
+  kb.text('⌨️ Enter QR Token', 'ev:scan');
+  return kb;
+}
+
+async function handleScanVerification(ctx: Ctx, me: Student, code: string) {
+  if (!cooldown(`evscan:${me.id}`, 1500)) return ctx.reply('Slow down a little before scanning again.');
+  const r = await verifyTargetScan(me, code);
+  if (r.kind === 'no_event') return ctx.reply('No live event is running right now.');
+  if (r.kind === 'invalid_qr') return ctx.reply('Invalid QR code or token format. Scan their Profile QR Pass or send /scan <token>.');
+  if (r.kind === 'not_ready') return ctx.reply('Solve your event puzzles first using /event.');
+  if (r.kind === 'already_verified') return ctx.reply('You already verified this person! Tap /event to continue to the next person.');
+  if (r.kind === 'wrong_person') return ctx.reply('❌ Not your hidden person! Check the clues and keep looking.');
+  if (r.kind !== 'verified') return;
+
+  void ctx.api
+    .sendMessage(
+      r.target.telegramId,
+      `🤝 You were just found & verified via QR scan!\n+${r.targetXpGain} XP Networking Bonus earned!\n\nYour Profile QR Pass has automatically refreshed to a new code so you can keep networking. (/myqr)`,
+    )
+    .catch(() => {});
+
+  return ctx.reply(
+    `✅ <b>Verified! You found ${esc(r.target.name)}</b> (batch ${r.target.batchYear} E.C.)!\n` +
+      `🎉 <b>+${r.xpGain} XP</b> Networking Bonus earned by both of you!\n\n` +
+      `Their Profile QR Pass has refreshed automatically. Ready to meet your next person?`,
+    { ...H, reply_markup: new InlineKeyboard().text('🔁 Continue to next person', 'ev:n') },
+  );
+}
+
 async function showHuntOrReveal(ctx: Ctx, me: Student, event: EventRow, p: PlayerRow) {
   if (!p.targetId) return ctx.reply(WAIT_TEXT, H);
   if (isTargetVerified(p)) {
@@ -175,14 +217,11 @@ async function showHuntOrReveal(ctx: Ctx, me: Student, event: EventRow, p: Playe
   }
   const clues = await targetClues(me, p);
   if (!clues) return ctx.reply('That person is no longer available. Ask an admin.');
-  const kb = config.PUBLIC_URL
-    ? new InlineKeyboard().webApp('📷 Scan Their QR Pass', `${config.PUBLIC_URL}/app`)
-    : undefined;
   return ctx.reply(
     `🕵️ <b>Puzzle Solved! Now find your hidden person in person!</b>\n\n` +
       `<b>Clues (no name — go network &amp; ask!):</b>\n${clueLines(clues, event.meetNote)}\n` +
-      `When you find them, scan their <b>Profile QR Pass</b> in the Mini App Event tab (or run <code>/scan &lt;token&gt;</code>) to validate and unlock your next person.`,
-    { ...H, ...(kb ? { reply_markup: kb } : {}) },
+      `When you find them, tap <b>📷 Scan Their QR Pass</b> below (or paste their QR token right here) to validate and earn <b>+50 XP</b> each!`,
+    { ...H, reply_markup: scanKeyboard(me) },
   );
 }
 
@@ -220,29 +259,16 @@ export function registerEventPlay(bot: Bot<Ctx>) {
     const me = ctx.student!;
     const code = ctx.match.trim();
     if (!code) {
-      return ctx.reply('Open the Mini App Event tab to scan with your camera, or paste the QR token: /scan <token>');
+      return ctx.reply('Tap below to open the camera QR scanner in the Event Game, or paste their QR token directly here:', {
+        reply_markup: scanKeyboard(me),
+      });
     }
-    if (!cooldown(`evscan:${me.id}`, 1500)) return ctx.reply('Slow down a little before scanning again.');
-    const r = await verifyTargetScan(me, code);
-    if (r.kind === 'no_event') return ctx.reply('No live event is running right now.');
-    if (r.kind === 'invalid_qr') return ctx.reply('Invalid QR code or token format.');
-    if (r.kind === 'not_ready') return ctx.reply('Solve your event puzzles first using /event.');
-    if (r.kind === 'already_verified') return ctx.reply('You already verified this person! Tap /event to continue to the next person.');
-    if (r.kind === 'wrong_person') return ctx.reply('❌ Not your hidden person! Check the clues and keep looking.');
-    if (r.kind !== 'verified') return;
+    return handleScanVerification(ctx, me, code);
+  });
 
-    void ctx.api
-      .sendMessage(
-        r.target.telegramId,
-        '🤝 You were just found & verified via QR scan! Your Profile QR Pass has automatically refreshed to a new code so you can keep networking. (/myqr)',
-      )
-      .catch(() => {});
-
-    return ctx.reply(
-      `✅ <b>Verified! You found ${esc(r.target.name)}</b> (batch ${r.target.batchYear} E.C.)!\n\n` +
-        `Their QR pass has refreshed automatically. Ready to meet your next person?`,
-      { ...H, reply_markup: new InlineKeyboard().text('🔁 Continue to next person', 'ev:n') },
-    );
+  bot.callbackQuery('ev:scan', async (ctx) => {
+    await ctx.answerCallbackQuery();
+    return ctx.reply('Send or paste the person’s Profile QR Pass token (or run /scan <token>) right here to validate and earn +50 XP!');
   });
 
   // Everyone you found & QR-verified so far (same gender only).
@@ -300,13 +326,13 @@ export function registerEventPlay(bot: Bot<Ctx>) {
     await ctx.editMessageText(`✅ You joined "${e.name}".`).catch(() => {});
     await ctx.reply(puzzleText(e, r.player), H);
 
-    // Players who had already finished waiting for a match: send CLUES ONLY (no name).
+    // Players who had already finished waiting for a match: send CLUES ONLY (no name) + Scan QR buttons.
     for (const m of await revealsForMatched(r.matched)) {
       void ctx.api
         .sendMessage(
           m.telegramId,
-          `🎉 <b>Your hidden person has arrived!</b>\n\n<b>Clues to find them:</b>\n${clueLines(m.clues, e.meetNote)}\nFind them in person and scan their Profile QR Pass in the app (or /scan) to validate!`,
-          H,
+          `🎉 <b>Your hidden person has arrived!</b>\n\n<b>Clues to find them:</b>\n${clueLines(m.clues, e.meetNote)}\nFind them in person and scan their Profile QR Pass to earn <b>+50 XP</b> each!`,
+          { ...H, reply_markup: scanKeyboard({ telegramId: m.telegramId, username: null, fullName: '' }) },
         )
         .catch(() => {});
     }
@@ -319,7 +345,18 @@ export function registerEventAnswers(bot: Bot<Ctx>) {
     const me = ctx.student;
     if (!me || me.status !== 'active' || ctx.message.text.startsWith('/')) return next();
     const r = await submitAnswer(me, ctx.message.text);
-    if (r.kind === 'none') return next();
+    if (r.kind === 'none') {
+      // If player is in hunt state and pasted a QR token/URL directly in chat, validate it.
+      const parsed = parseScanInput(ctx.message.text);
+      if (parsed?.kind === 'token') {
+        const e = await currentEvent();
+        const p = e && e.status === 'live' ? await getPlayer(e.id, me.id) : null;
+        if (p && p.finishedAt && p.targetId && !isTargetVerified(p)) {
+          return handleScanVerification(ctx, me, ctx.message.text);
+        }
+      }
+      return next();
+    }
     if (r.kind === 'slow') return ctx.reply('Slow down a little, then try again.');
     if (r.kind === 'wrong') return ctx.reply('❌ Not yet. Read it again and try once more.');
     const e = (await currentEvent())!;
