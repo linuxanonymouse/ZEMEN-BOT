@@ -223,7 +223,7 @@ export function puzzleText(event: EventRow, p: PlayerRow): string {
   const z = p.puzzles[p.stage] ?? p.puzzles[0];
   if (!z) return `<b>${esc(event.name)}</b>\nNo puzzle stages found. Tap /event to refresh.`;
   return (
-    `<b>${esc(event.name)}</b>\nStage ${p.stage + 1} of ${p.puzzles.length} · ${z.title}\n\n${z.prompt}\n\n` +
+    `<b>${esc(event.name)}</b>\nStage ${p.stage + 1} of ${p.puzzles.length} · ${esc(z.title)}\n\n${z.prompt}\n\n` +
     `Send your answer as a message. You can try as many times as you like.`
   );
 }

@@ -18,7 +18,6 @@ function extractAuth() {
     const hp = new URLSearchParams(hash);
     const brFromHash = hp.get('auth');
     if (brFromHash && brFromHash.startsWith('br.')) {
-      try { localStorage.setItem(STORAGE_BR, brFromHash); } catch { /* private mode */ }
       try { sessionStorage.setItem(STORAGE_BR, brFromHash); } catch { /* ignore */ }
       try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
       return { kind: 'bearer', token: brFromHash };
@@ -52,7 +51,7 @@ function extractAuth() {
     const cachedTma = sessionStorage.getItem(STORAGE_TMA);
     if (cachedTma) return { kind: 'tma', token: cachedTma };
 
-    const cachedBr = sessionStorage.getItem(STORAGE_BR) || localStorage.getItem(STORAGE_BR);
+    const cachedBr = sessionStorage.getItem(STORAGE_BR);
     if (cachedBr) return { kind: 'bearer', token: cachedBr };
   } catch { /* storage blocked */ }
   return null;
@@ -141,7 +140,7 @@ async function api(path, body) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && S.auth && S.auth.kind === 'bearer') {
-      try { localStorage.removeItem(STORAGE_BR); sessionStorage.removeItem(STORAGE_BR); } catch { /* ignore */ }
+      try { sessionStorage.removeItem(STORAGE_BR); } catch { /* ignore */ }
     }
     const e = new Error(data.error || 'request_failed');
     e.status = res.status;

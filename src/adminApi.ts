@@ -7,15 +7,16 @@ import {
   clearAdminCookie,
   clearLoginFailures,
   clientIp,
+  isSameOriginRequest,
   issueAdminSessionToken,
   recordLoginFailure,
   resolveAdminRequest,
   setAdminCookie,
   verifyAdminPassword,
 } from './auth/adminSession.js';
-import { resolveAuthHeader, verifyScannerToken } from './auth/initData.js';
+import { consumeOneTimeAdminLink } from './auth/initData.js';
 import { config } from './config.js';
-import { isAdmin, setVerified } from './services/admins.js';
+import { setVerified } from './services/admins.js';
 import { members, membersCsv, setMemberStatus, summary } from './services/adminDashboard.js';
 import { currentEvent, endEvent, eventStats, setEventName, setMeetNote } from './services/events.js';
 import { flaggedStudents, pendingVerification } from './services/flags.js';
@@ -67,23 +68,15 @@ export async function registerAdminApi(app: FastifyInstance, getBotUsername?: ()
 
         if ('token' in body.data) {
           const tok = body.data.token.trim();
-          const sc = verifyScannerToken(tok, config.SESSION_SECRET);
+          const sc = consumeOneTimeAdminLink(tok, config.SESSION_SECRET);
           if (sc) {
             clearLoginFailures(ip);
             const sessionTok = issueAdminSessionToken(sc.username);
             setAdminCookie(reply, req, sessionTok);
             return { ok: true, username: sc.username };
           }
-          const tgUser = resolveAuthHeader(`bearer ${tok}`, config.BOT_TOKEN);
-          if (tgUser && (await isAdmin(tgUser.id))) {
-            clearLoginFailures(ip);
-            const uname = tgUser.username ? `@${tgUser.username}` : `tg-${tgUser.id}`;
-            const sessionTok = issueAdminSessionToken(uname);
-            setAdminCookie(reply, req, sessionTok);
-            return { ok: true, username: uname };
-          }
           recordLoginFailure(ip);
-          return reply.code(401).send({ error: 'Login link expired or unauthorized.' });
+          return reply.code(401).send({ error: 'Login link expired or already used.' });
         }
 
         if (!verifyAdminPassword(body.data.username, body.data.password)) {
@@ -102,12 +95,15 @@ export async function registerAdminApi(app: FastifyInstance, getBotUsername?: ()
         return { ok: true };
       });
 
-      // Everything below requires verified admin identity.
+      // Everything below requires verified admin identity + same-origin on cookie mutations.
       api.register(async (authed) => {
         authed.addHook('preHandler', async (req, reply) => {
           const who = await resolveAdminRequest(req);
           if (!who) return reply.code(401).send({ error: 'unauthorized' });
           if ('forbidden' in who) return reply.code(403).send({ error: 'not_admin' });
+          if (who.viaCookie && req.method !== 'GET' && req.method !== 'HEAD' && !isSameOriginRequest(req)) {
+            return reply.code(403).send({ error: 'csrf_blocked' });
+          }
         });
 
         authed.get('/summary', async () => summary());

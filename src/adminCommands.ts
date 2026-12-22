@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { InlineKeyboard, InputFile, type Bot } from 'grammy';
 import type { Ctx } from './bot.js';
-import { signBrowserToken, signScannerToken } from './auth/initData.js';
+import { signOneTimeAdminLink } from './auth/initData.js';
 import { config, isOwner } from './config.js';
 import { membersCsv } from './services/adminDashboard.js';
 import { addAdmin, isAdmin, listAdmins, removeAdmin, resolveTarget, setVerified } from './services/admins.js';
@@ -75,23 +75,23 @@ export function registerAdmin(bot: Bot<Ctx>) {
     if (!publicUrl) return ctx.reply('The dashboard needs PUBLIC_URL (https://...) in .env.');
     const kb = new InlineKeyboard().webApp('📊 Open dashboard', `${publicUrl}/admin`);
     if (ctx.from && publicUrl.startsWith('https://')) {
-      const tok = signBrowserToken({ id: ctx.from.id, username: ctx.from.username, firstName: ctx.from.first_name }, config.BOT_TOKEN);
-      kb.row().url('🌐 Open in Browser', `${publicUrl}/admin#auth=${tok}`);
+      const tok = signOneTimeAdminLink(ctx.from.username ? `@${ctx.from.username}` : `tg-${ctx.from.id}`, config.SESSION_SECRET);
+      kb.row().url('🌐 Open in Browser (5m one-time link)', `${publicUrl}/admin#auth=${tok}`);
     }
     await ctx.reply('Open the admin dashboard:', { reply_markup: kb });
   });
 
-  // Web QR Scanner & Validator interface (opens in browser with signed session token or password login).
+  // Web QR Scanner & Validator interface (opens in browser with a 5-min one-time login token or password login).
   bot.command('scanner', async (ctx) => {
     if (!(await guard(ctx))) return;
     const publicUrl = config.PUBLIC_URL;
     if (!publicUrl) return ctx.reply('The scanner needs PUBLIC_URL (https://...) in .env.');
-    const tok = signScannerToken(ctx.from?.username || `admin-${ctx.from?.id}`, config.SESSION_SECRET);
+    const tok = signOneTimeAdminLink(ctx.from?.username ? `@${ctx.from.username}` : `tg-${ctx.from?.id}`, config.SESSION_SECRET);
     const url = `${publicUrl}/admin?tab=scanner#auth=${tok}`;
     const kb = publicUrl.startsWith('https://')
-      ? new InlineKeyboard().url('📷 Open QR Scanner', url)
+      ? new InlineKeyboard().url('📷 Open QR Scanner (one-time link)', url)
       : undefined;
-    await ctx.reply(`📷 <b>Member QR Scanner</b>\nOpen in your browser to scan & validate member QR codes:\n${url}`, {
+    await ctx.reply(`📷 <b>Member QR Scanner</b>\nTap below to open (expires in 5 minutes, single-use):`, {
       ...H,
       ...(kb ? { reply_markup: kb } : {}),
     });

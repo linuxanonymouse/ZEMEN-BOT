@@ -25,12 +25,22 @@ export function seededShuffle<T>(items: readonly T[], seed: number): T[] {
   return arr;
 }
 
-/** In-memory per-user cooldown (MVP; swap for Redis if you run >1 replica). */
-const last = new Map<number, number>();
-export function cooldown(userId: number, ms: number): boolean {
+/** Bounded in-memory cooldown per user or IP key (prunes stale entries to prevent unbounded memory growth). */
+const last = new Map<string, number>();
+const MAX_COOLDOWN_ENTRIES = 10_000;
+const STALE_ENTRY_MS = 10 * 60_000;
+
+export function cooldown(key: string | number, ms: number): boolean {
   const now = Date.now();
-  const prev = last.get(userId) ?? 0;
+  if (last.size > 1000) {
+    for (const [k, ts] of last) {
+      if (now - ts > STALE_ENTRY_MS) last.delete(k);
+    }
+    if (last.size >= MAX_COOLDOWN_ENTRIES) last.clear();
+  }
+  const k = String(key);
+  const prev = last.get(k) ?? 0;
   if (now - prev < ms) return false;
-  last.set(userId, now);
+  last.set(k, now);
   return true;
 }

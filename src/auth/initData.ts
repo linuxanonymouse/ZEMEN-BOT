@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export type TelegramUser = { id: number; username?: string; firstName?: string };
 
@@ -28,7 +28,9 @@ export function verifyInitData(
   if (calc.length !== given.length || !timingSafeEqual(calc, given)) return null;
 
   const authDate = Number(params.get('auth_date'));
-  if (!authDate || nowMs / 1000 - authDate > maxAgeSec) return null;
+  if (!Number.isFinite(authDate) || authDate <= 0) return null;
+  const ageSec = nowMs / 1000 - authDate;
+  if (ageSec > maxAgeSec || ageSec < -300) return null;
 
   try {
     const u = JSON.parse(params.get('user') ?? 'null') as { id?: number; username?: string; first_name?: string } | null;
@@ -63,11 +65,14 @@ function verifyPayload<T extends { exp?: number }>(token: string, keyMaterial: s
   }
 }
 
-/** Signed browser fallback token issued by the bot so iOS Telegram in-app browser & Safari work seamlessly. */
+/**
+ * Signed student browser fallback token issued by the bot so iOS Telegram in-app browser & Safari work.
+ * Scoped strictly to student APIs (12h TTL); NEVER accepted by admin/scanner endpoints.
+ */
 export function signBrowserToken(
   user: TelegramUser,
   botToken: string,
-  ttlSec = 7 * 86_400,
+  ttlSec = 12 * 3600,
   nowMs = Date.now(),
 ): string {
   return signPayload(
@@ -75,6 +80,7 @@ export function signBrowserToken(
       id: user.id,
       username: user.username,
       firstName: user.firstName,
+      scope: 'student',
       exp: Math.floor(nowMs / 1000) + ttlSec,
     },
     botToken,
@@ -83,12 +89,18 @@ export function signBrowserToken(
 }
 
 export function verifyBrowserToken(token: string, botToken: string, nowMs = Date.now()): TelegramUser | null {
-  const data = verifyPayload<{ id?: number; username?: string; firstName?: string; exp?: number }>(token, botToken, 'br', nowMs);
+  const data = verifyPayload<{ id?: number; username?: string; firstName?: string; scope?: string; exp?: number }>(
+    token,
+    botToken,
+    'br',
+    nowMs,
+  );
   if (!data || typeof data.id !== 'number') return null;
+  if (data.scope && data.scope !== 'student') return null;
   return { id: data.id, username: data.username, firstName: data.firstName };
 }
 
-/** Accepts either `tma <initData>` (Mini App) or `bearer <browserToken>` (browser fallback). */
+/** Accepts either `tma <initData>` (Mini App) or `bearer <browserToken>` (student browser fallback). */
 export function resolveAuthHeader(header: string | undefined, botToken: string): TelegramUser | null {
   if (!header) return null;
   if (header.startsWith('tma ')) return verifyInitData(header.slice(4), botToken);
@@ -96,13 +108,47 @@ export function resolveAuthHeader(header: string | undefined, botToken: string):
   return null;
 }
 
-/** Signed session token for the /scanner web login interface. */
+const usedNonces = new Map<string, number>();
+
+export function resetUsedAdminNonces() {
+  usedNonces.clear();
+}
+
+function pruneNonces(nowMs: number) {
+  if (usedNonces.size < 1000) return;
+  for (const [k, expMs] of usedNonces) {
+    if (expMs <= nowMs) usedNonces.delete(k);
+  }
+  if (usedNonces.size > 10_000) usedNonces.clear();
+}
+
+/** Signed session token for the admin portal & QR scanner (12h TTL for active sessions). */
 export function signScannerToken(username: string, secret: string, ttlSec = 12 * 3600, nowMs = Date.now()): string {
-  return signPayload({ u: username, exp: Math.floor(nowMs / 1000) + ttlSec }, secret, 'sc');
+  return signPayload({ u: username, kind: 'session', exp: Math.floor(nowMs / 1000) + ttlSec }, secret, 'sc');
 }
 
 export function verifyScannerToken(token: string, secret: string, nowMs = Date.now()): { username: string } | null {
-  const data = verifyPayload<{ u?: string; exp?: number }>(token, secret, 'sc', nowMs);
+  const data = verifyPayload<{ u?: string; kind?: string; exp?: number }>(token, secret, 'sc', nowMs);
   if (!data || typeof data.u !== 'string' || !data.u) return null;
+  if (data.kind && data.kind !== 'session') return null;
+  return { username: data.u };
+}
+
+/** Short-lived (5 min) one-time login link token issued by /dashboard or /scanner bot commands. */
+export function signOneTimeAdminLink(username: string, secret: string, ttlSec = 300, nowMs = Date.now()): string {
+  const jti = randomBytes(12).toString('base64url');
+  return signPayload({ u: username, kind: 'link', jti, exp: Math.floor(nowMs / 1000) + ttlSec }, secret, 'sc');
+}
+
+/** Consumes a one-time admin login link token (or accepts a session token if issued via signScannerToken). */
+export function consumeOneTimeAdminLink(token: string, secret: string, nowMs = Date.now()): { username: string } | null {
+  const data = verifyPayload<{ u?: string; kind?: string; jti?: string; exp?: number }>(token, secret, 'sc', nowMs);
+  if (!data || typeof data.u !== 'string' || !data.u) return null;
+  if (data.kind === 'link') {
+    if (!data.jti || usedNonces.has(data.jti)) return null;
+    pruneNonces(nowMs);
+    usedNonces.set(data.jti, data.exp! * 1000);
+    return { username: data.u };
+  }
   return { username: data.u };
 }

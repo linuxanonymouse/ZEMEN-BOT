@@ -32,15 +32,26 @@ const signupSchema = z.object({
 export async function createServer(bot: Bot<Ctx>) {
   const app = Fastify({ logger: true, bodyLimit: 100_000, trustProxy: true });
 
-  app.addHook('onRequest', async (_req, reply) => {
+  app.addHook('onRequest', async (req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    reply.header('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
+    if (req.protocol === 'https') {
+      reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
   });
+
+  const appCsp =
+    "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org";
+  const adminCsp =
+    "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
 
   await app.register(fastifyStatic, {
     root: path.resolve('webapp'),
     prefix: '/static/',
-    setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache'), // always fetch the latest Mini App files
+    setHeaders: (reply) => {
+      reply.header('Cache-Control', 'no-cache');
+    },
   });
 
   app.get('/', async () => ({ ok: true, name: 'CodeClub Arena' }));
@@ -50,10 +61,26 @@ export async function createServer(bot: Bot<Ctx>) {
     botUsername: bot.botInfo?.username ?? null,
     openSignup: config.OPEN_SIGNUP,
   }));
-  app.get('/signup', (_req, reply) => reply.header('Cache-Control', 'no-cache').sendFile('signup.html'));
-  app.get('/app', (_req, reply) => reply.header('Cache-Control', 'no-cache').sendFile('app/index.html'));
-  app.get('/admin', (_req, reply) => reply.header('Cache-Control', 'no-cache').sendFile('admin/index.html'));
-  app.get('/scanner', (_req, reply) => reply.header('Cache-Control', 'no-cache').sendFile('scanner/index.html'));
+  app.get('/signup', (_req, reply) =>
+    reply.header('Cache-Control', 'no-cache').header('Content-Security-Policy', appCsp).sendFile('signup.html'),
+  );
+  app.get('/app', (_req, reply) =>
+    reply.header('Cache-Control', 'no-cache').header('Content-Security-Policy', appCsp).sendFile('app/index.html'),
+  );
+  app.get('/admin', (_req, reply) =>
+    reply
+      .header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+      .header('X-Frame-Options', 'DENY')
+      .header('Content-Security-Policy', adminCsp)
+      .sendFile('admin/index.html'),
+  );
+  app.get('/scanner', (_req, reply) =>
+    reply
+      .header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+      .header('X-Frame-Options', 'DENY')
+      .header('Content-Security-Policy', adminCsp)
+      .sendFile('scanner/index.html'),
+  );
   await registerApi(app, makeNotify(bot));
   await registerAdminApi(app, () => bot.botInfo?.username);
   await registerScannerApi(app);
@@ -69,6 +96,7 @@ export async function createServer(bot: Bot<Ctx>) {
   }
 
   app.post('/api/signup', async (req, reply) => {
+    if (!cooldown(`ip:${req.ip}`, 1000)) return reply.code(429).send({ error: 'Too fast. Try again in a moment.' });
     const body = signupSchema.safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'Please fill in every field correctly.' });
 

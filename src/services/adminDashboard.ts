@@ -146,10 +146,10 @@ export async function summary() {
   };
 }
 
-/** One CSV cell. Quotes when needed, and defuses spreadsheet formulas (=, +, -, @) typed into a name. */
+/** One CSV cell. Quotes when needed, and defuses spreadsheet formulas (=, +, -, @) even after whitespace. */
 export function csvCell(v: string | number | null): string {
   let s = v == null ? '' : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  if (/^[\s]*[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

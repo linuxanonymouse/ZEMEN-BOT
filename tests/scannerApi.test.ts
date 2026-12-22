@@ -1,6 +1,17 @@
+import { createHmac } from 'node:crypto';
 import Fastify from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resolveAuthHeader, signBrowserToken, signScannerToken, verifyBrowserToken, verifyScannerToken } from '../src/auth/initData.js';
+import {
+  resetUsedAdminNonces,
+  resolveAuthHeader,
+  signBrowserToken,
+  signOneTimeAdminLink,
+  signScannerToken,
+  verifyBrowserToken,
+  verifyInitData,
+  verifyScannerToken,
+} from '../src/auth/initData.js';
+import { csvCell } from '../src/services/adminDashboard.js';
 import { parseScanInput } from '../src/services/memberQr.js';
 
 const mockStudentRow = {
@@ -49,12 +60,16 @@ vi.mock('../src/services/admins.js', () => ({
   setVerified: vi.fn(async (id: number) => (id === 987654321 ? { name: 'Abebe Bikila', badge: 'Silver', changed: false } : null)),
 }));
 
-vi.mock('../src/services/adminDashboard.js', () => ({
-  summary: async () => ({ total: 1, active: 1, pending: 0, banned: 0, verified: 0, qr: 1, link: 0, last24h: 1, last7d: 1, byBatch: [], qrCodes: [] }),
-  members: async () => ({ total: 1, rows: [] }),
-  membersCsv: async () => ({ csv: 'name\nAbebe\n', count: 1 }),
-  setMemberStatus: vi.fn(async (id: number, status: string) => ({ id: 1, telegramId: id, name: 'Abebe Bikila', status })),
-}));
+vi.mock('../src/services/adminDashboard.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/services/adminDashboard.js')>();
+  return {
+    csvCell: actual.csvCell,
+    summary: async () => ({ total: 1, active: 1, pending: 0, banned: 0, verified: 0, qr: 1, link: 0, last24h: 1, last7d: 1, byBatch: [], qrCodes: [] }),
+    members: async () => ({ total: 1, rows: [] }),
+    membersCsv: async () => ({ csv: 'name\nAbebe\n', count: 1 }),
+    setMemberStatus: vi.fn(async (id: number, status: string) => ({ id: 1, telegramId: id, name: 'Abebe Bikila', status })),
+  };
+});
 
 vi.mock('../src/services/events.js', () => ({
   currentEvent: async () => ({ id: 1, name: 'Arena Hunt', status: 'live', meetNote: 'Hall A' }),
@@ -87,8 +102,16 @@ async function buildApp() {
   return a;
 }
 
+function signInitDataForTest(authDateSec: number, userId = 111) {
+  const p = new URLSearchParams({ auth_date: String(authDateSec), user: JSON.stringify({ id: userId, username: 'adm' }) });
+  const check = [...p.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const secret = createHmac('sha256', 'WebAppData').update('123456:TEST_TOKEN').digest();
+  p.set('hash', createHmac('sha256', secret).update(check).digest('hex'));
+  return p.toString();
+}
+
 describe('browser & scanner tokens', () => {
-  it('signs and verifies browser fallback tokens for iOS Safari / in-app browser', () => {
+  it('signs and verifies student browser fallback tokens with strict student scope', () => {
     const now = Date.now();
     const tok = signBrowserToken({ id: 42, username: 'sara', firstName: 'Sara' }, '123456:TEST_TOKEN', 3600, now);
     expect(tok.startsWith('br.')).toBe(true);
@@ -98,11 +121,21 @@ describe('browser & scanner tokens', () => {
     expect(verifyBrowserToken(tok, '123456:TEST_TOKEN', now + 4000_000)).toBeNull();
   });
 
-  it('signs and verifies scanner session tokens', () => {
+  it('rejects negative or far-future auth_date in initData', () => {
+    const now = Date.now();
+    const future = signInitDataForTest(Math.floor(now / 1000) + 600);
+    expect(verifyInitData(future, '123456:TEST_TOKEN', 3600, now)).toBeNull();
+    const neg = signInitDataForTest(-10);
+    expect(verifyInitData(neg, '123456:TEST_TOKEN', 3600, now)).toBeNull();
+  });
+
+  it('signs and verifies scanner session tokens (and rejects one-time link tokens as direct session tokens)', () => {
     const now = Date.now();
     const tok = signScannerToken('admin', 'sec', 300, now);
     expect(verifyScannerToken(tok, 'sec', now + 1000)).toEqual({ username: 'admin' });
     expect(verifyScannerToken(tok, 'other', now)).toBeNull();
+    const linkTok = signOneTimeAdminLink('admin', 'sec', 300, now);
+    expect(verifyScannerToken(linkTok, 'sec', now)).toBeNull();
   });
 
   it('parses member QR payloads from URLs, CCA prefix, bare tokens, and Telegram IDs', () => {
@@ -121,21 +154,28 @@ describe('browser & scanner tokens', () => {
     expect(parseScanInput('987654321')).toEqual({ kind: 'telegramId', telegramId: 987654321 });
     expect(parseScanInput('bad!')).toBeNull();
   });
+
+  it('defuses CSV formula injection even with leading whitespace', () => {
+    expect(csvCell(' =CMD()')).toBe("' =CMD()");
+    expect(csvCell('\t+1')).toBe("'\t+1");
+  });
 });
 
 describe('hardened admin & scanner security + functionality', () => {
   beforeEach(() => {
     dbResult = [];
     resetLoginRateLimits();
+    resetUsedAdminNonces();
   });
 
-  it('leaks no admin info on unauthenticated /session and blocks every protected endpoint with 401 + no-store', async () => {
+  it('leaks no admin info on unauthenticated /session and blocks every protected endpoint with 401 + CSP/no-store', async () => {
     const a = await buildApp();
     const sess = await a.inject({ url: '/api/admin/session' });
     expect(sess.statusCode).toBe(200);
     expect(sess.json()).toEqual({ authenticated: false });
     expect(sess.headers['cache-control']).toContain('no-store');
     expect(sess.headers['x-frame-options']).toBe('DENY');
+    expect(sess.headers['content-security-policy']).toContain("frame-ancestors 'none'");
 
     for (const [method, url] of [
       ['GET', '/api/admin/summary'],
@@ -153,6 +193,26 @@ describe('hardened admin & scanner security + functionality', () => {
     }
   });
 
+  it('rejects student browser tokens (br.*) on admin & scanner endpoints (no token scope bleed)', async () => {
+    const a = await buildApp();
+    const brTok = signBrowserToken({ id: 111, username: 'admin_user' }, '123456:TEST_TOKEN');
+    expect((await a.inject({ url: '/api/admin/summary', headers: { authorization: `bearer ${brTok}` } })).statusCode).toBe(401);
+    expect(
+      (await a.inject({ method: 'POST', url: '/api/scanner/validate', headers: { authorization: `bearer ${brTok}` }, payload: { code: 'x' } }))
+        .statusCode,
+    ).toBe(401);
+    expect((await a.inject({ method: 'POST', url: '/api/admin/login', payload: { token: brTok } })).statusCode).toBe(401);
+  });
+
+  it('enforces single-use one-time admin login links (prevents token replay)', async () => {
+    const a = await buildApp();
+    const oneTime = signOneTimeAdminLink('@adm', 'test-session-secret-key');
+    const first = await a.inject({ method: 'POST', url: '/api/admin/login', payload: { token: oneTime } });
+    expect(first.statusCode).toBe(200);
+    const replay = await a.inject({ method: 'POST', url: '/api/admin/login', payload: { token: oneTime } });
+    expect(replay.statusCode).toBe(401);
+  });
+
   it('rate-limits brute-force login attempts with 429', async () => {
     const a = await buildApp();
     for (let i = 0; i < 5; i++) {
@@ -164,7 +224,35 @@ describe('hardened admin & scanner security + functionality', () => {
     expect(locked.headers['retry-after']).toBeDefined();
   });
 
-  it('authenticates valid admin cookie across admin dashboard, CSV, invites, event, and QR validation', async () => {
+  it('blocks cross-origin CSRF mutations on cookie-authenticated admin/scanner routes', async () => {
+    const a = await buildApp();
+    const ok = await a.inject({
+      method: 'POST',
+      url: '/api/admin/login',
+      payload: { username: 'admin', password: 'super-secret-password' },
+    });
+    const rawCookie = Array.isArray(ok.headers['set-cookie']) ? ok.headers['set-cookie'][0]! : ok.headers['set-cookie']!;
+    const cookieHeader = rawCookie.split(';')[0]!;
+
+    const evilOrigin = await a.inject({
+      method: 'POST',
+      url: '/api/admin/invites',
+      headers: { cookie: cookieHeader, origin: 'https://evil.attacker', host: 'arena.example.com' },
+      payload: { revokeOld: true },
+    });
+    expect(evilOrigin.statusCode).toBe(403);
+    expect(evilOrigin.json().error).toBe('csrf_blocked');
+
+    const crossSite = await a.inject({
+      method: 'POST',
+      url: '/api/scanner/validate',
+      headers: { cookie: cookieHeader, 'sec-fetch-site': 'cross-site' },
+      payload: { code: 'tok_AbcDef1234567890_xyz' },
+    });
+    expect(crossSite.statusCode).toBe(403);
+  });
+
+  it('authenticates valid admin cookie across admin dashboard, CSV, invites, event, and QR validation without leaking memberToken', async () => {
     const a = await buildApp();
     const ok = await a.inject({
       method: 'POST',
@@ -194,12 +282,14 @@ describe('hardened admin & scanner security + functionality', () => {
       payload: { code: 'https://arena.example.com/scanner?token=tok_AbcDef1234567890_xyz' },
     });
     expect(valid.statusCode).toBe(200);
-    expect(valid.json()).toMatchObject({
+    const body = valid.json();
+    expect(body).toMatchObject({
       valid: true,
       registered: true,
       status: 'active',
       member: { fullName: 'Abebe Bikila', batchYear: 2017 },
     });
+    expect(body.member.memberToken).toBeUndefined();
 
     dbResult = [];
     const missing = await a.inject({
@@ -212,9 +302,9 @@ describe('hardened admin & scanner security + functionality', () => {
     expect(missing.json()).toMatchObject({ valid: false, registered: false, status: 'not_found' });
   });
 
-  it('allows login via bot-issued scanner token and verifying a member', async () => {
+  it('allows login via bot-issued one-time scanner token and verifying a member', async () => {
     const a = await buildApp();
-    const tok = signScannerToken('tg-admin', 'test-session-secret-key');
+    const tok = signOneTimeAdminLink('tg-admin', 'test-session-secret-key');
     const login = await a.inject({ method: 'POST', url: '/api/scanner/login', payload: { token: tok } });
     expect(login.statusCode).toBe(200);
     const setCookie = login.headers['set-cookie'];

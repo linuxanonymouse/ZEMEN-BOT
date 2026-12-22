@@ -184,7 +184,7 @@ export async function registerApi(app: FastifyInstance, notify: Notify) {
       api.get('/question/:id/tip', async (req, reply) => {
         const id = Number((req.params as { id: string }).id);
         const q = Number.isInteger(id) ? await getQuestion(id) : null;
-        if (!q || !q.conceptTip) return reply.code(404).send({ error: 'no_tip' });
+        if (!q || q.status !== 'approved' || !q.conceptTip) return reply.code(404).send({ error: 'no_tip' });
         return { tip: q.conceptTip };
       });
 
@@ -279,6 +279,7 @@ export async function registerApi(app: FastifyInstance, notify: Notify) {
         const body = z.object({ studentId: z.number().int() }).safeParse(req.body);
         if (!body.success) return bad(reply);
         const s = req.student!;
+        if (!cooldown(`fr:${s.id}`, 1000)) return reply.code(429).send({ error: 'slow_down' });
         const r = await sendRequest(s, body.data.studentId);
         if (r.status === 'not_found') return reply.code(404).send({ error: 'not_found' });
         notifyAfterRequest(s, r, notify);
@@ -330,8 +331,9 @@ export async function registerApi(app: FastifyInstance, notify: Notify) {
       });
 
       // Another round: a new hidden person (never someone already found) and new puzzles.
-      api.post('/event/next', async (req) => {
+      api.post('/event/next', async (req, reply) => {
         const s = req.student!;
+        if (!cooldown(`evn:${s.id}`, 1500)) return reply.code(429).send({ error: 'slow_down' });
         const r = await nextRound(s);
         return { result: r.kind, view: await eventView(s, { openWindow: true }) };
       });

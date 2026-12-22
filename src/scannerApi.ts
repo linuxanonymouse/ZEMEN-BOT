@@ -7,13 +7,14 @@ import {
   clearAdminCookie,
   clearLoginFailures,
   clientIp,
+  isSameOriginRequest,
   issueAdminSessionToken,
   recordLoginFailure,
   resolveAdminRequest,
   setAdminCookie,
   verifyAdminPassword,
 } from './auth/adminSession.js';
-import { verifyScannerToken } from './auth/initData.js';
+import { consumeOneTimeAdminLink } from './auth/initData.js';
 import { config } from './config.js';
 import { db } from './db/client.js';
 import { students } from './db/schema.js';
@@ -51,10 +52,10 @@ export async function registerScannerApi(app: FastifyInstance) {
         }
 
         if ('token' in body.data) {
-          const verified = verifyScannerToken(body.data.token.trim(), config.SESSION_SECRET);
+          const verified = consumeOneTimeAdminLink(body.data.token.trim(), config.SESSION_SECRET);
           if (!verified) {
             recordLoginFailure(ip);
-            return reply.code(401).send({ error: 'Login link expired. Run /scanner in the bot for a new one.' });
+            return reply.code(401).send({ error: 'Login link expired or already used. Run /scanner in the bot for a new one.' });
           }
           clearLoginFailures(ip);
           const sessionTok = issueAdminSessionToken(verified.username);
@@ -82,6 +83,7 @@ export async function registerScannerApi(app: FastifyInstance) {
         const who = await resolveAdminRequest(req);
         if (!who) return reply.code(401).send({ error: 'unauthorized' });
         if ('forbidden' in who) return reply.code(403).send({ error: 'not_admin' });
+        if (who.viaCookie && !isSameOriginRequest(req)) return reply.code(403).send({ error: 'csrf_blocked' });
 
         const body = z.object({ code: z.string().trim().min(1).max(512) }).safeParse(req.body);
         if (!body.success) return reply.code(400).send({ error: 'bad_request' });
@@ -134,7 +136,6 @@ export async function registerScannerApi(app: FastifyInstance) {
             verified: !!s.verifiedAt,
             source: s.inviteId ? 'qr' : 'link',
             joinedAt: s.createdAt.toISOString(),
-            memberToken: s.memberToken,
           },
         };
       });
@@ -143,6 +144,7 @@ export async function registerScannerApi(app: FastifyInstance) {
         const who = await resolveAdminRequest(req);
         if (!who) return reply.code(401).send({ error: 'unauthorized' });
         if ('forbidden' in who) return reply.code(403).send({ error: 'not_admin' });
+        if (who.viaCookie && !isSameOriginRequest(req)) return reply.code(403).send({ error: 'csrf_blocked' });
         const id = Number((req.params as { telegramId: string }).telegramId);
         if (!Number.isSafeInteger(id)) return reply.code(400).send({ error: 'bad_request' });
         const r = await setVerified(id, true);

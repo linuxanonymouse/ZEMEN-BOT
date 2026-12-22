@@ -805,8 +805,13 @@ async function boot() {
 
   if (S.authenticated) {
     const sp = new URLSearchParams(location.search);
-    if (sp.get('tab') === 'scanner') S.tab = 'scanner';
+    const tokenParam = sp.get('token');
+    if (sp.get('tab') === 'scanner' || tokenParam) S.tab = 'scanner';
     await loadAll();
+    if (tokenParam) {
+      S.manualCode = tokenParam;
+      await validateQrCode(tokenParam);
+    }
   }
 }
 
