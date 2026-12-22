@@ -102,6 +102,9 @@ const S = {
   botUsername: null,
   ev: null, // event screen data (from /event)
   evInput: '',
+  evScanInput: '',
+  evScanning: false,
+  evCamErr: '',
   me: null,
   myQr: null,
   tab: 'home',
@@ -227,16 +230,16 @@ function qrPassCard() {
   if (!q) {
     return h('section', { class: 'card' },
       h('div', { class: 'card-head' },
-        h('div', null, h('h3', { class: 'sub' }, '🪪 Club QR Pass'), h('p', { class: 'muted small' }, 'Show at club check-in to verify registration.')),
+        h('div', null, h('h3', { class: 'sub' }, '🪪 Club QR Pass'), h('p', { class: 'muted small' }, 'Players scan this in events when they find you.')),
         h('button', { class: 'btn primary small', onclick: loadMyQr }, 'Show QR')));
   }
   return h('section', { class: 'card qr-card' },
     h('div', { class: 'card-head', style: 'width:100%' },
-      h('h3', { class: 'sub' }, '🪪 Your Club QR Pass'),
-      h('span', { class: 'tag' }, q.verified ? 'Verified' : 'Registered')),
+      h('h3', { class: 'sub' }, '🪪 Your Profile QR Pass'),
+      h('button', { class: 'btn ghost small', onclick: loadMyQr }, 'Refresh QR')),
     h('div', { class: 'qr-wrap' }, h('img', { class: 'qr-img', src: q.qrDataUrl, alt: 'Member QR Code' })),
     h('div', { class: 'qr-token' }, q.token),
-    h('p', { class: 'small muted' }, 'Admins can scan this QR code to confirm your membership.'));
+    h('p', { class: 'small muted' }, 'Rotates automatically after someone finds & scans you in an event so you can keep networking.'));
 }
 
 function homeScreen() {
@@ -385,16 +388,23 @@ function overlayEl() {
     h('button', { class: 'btn primary', onclick: () => { S.overlay = false; render(); } }, 'Keep going'));
 }
 
-// ---------- event game (hidden person) ----------
+// ---------- event game (hidden person + QR verification) ----------
 function eventCard() {
   const e = S.me && S.me.event;
-  const line = !e
-    ? 'Tap to open the Club Event Hunt.'
-    : !e.joined
-      ? 'A hidden person is waiting. Tap to join and play now.'
-      : (e.finished ? 'You solved it. See who it is.' : 'It is live. Solve your puzzle to find your person.');
+  if (!e || e.comingSoon) {
+    return h('button', { class: 'card tap evcard', onclick: openEvent },
+      h('div', { class: 'card-head' }, h('h3', { class: 'sub' }, '🎯 ' + (e ? e.name : 'Event Game')), h('span', { class: 'tag' }, 'Coming Soon')),
+      h('p', { class: 'muted' }, 'Admins will launch the next event game shortly. Stay tuned!'));
+  }
+  const line = !e.joined
+    ? 'A hidden person is waiting. Tap to join and play now.'
+    : !e.finished
+      ? 'It is live. Solve your puzzle to unlock clues.'
+      : e.verified
+        ? 'You verified your match! Tap to meet someone new.'
+        : 'Puzzles solved! Find your person and scan their QR pass.';
   return h('button', { class: 'card tap evcard', onclick: openEvent },
-    h('div', { class: 'card-head' }, h('h3', { class: 'sub' }, '🎯 ' + (e ? e.name : 'Event Game')), h('span', { class: 'tag' }, 'Live')),
+    h('div', { class: 'card-head' }, h('h3', { class: 'sub' }, '🎯 ' + e.name), h('span', { class: 'tag' }, 'Live')),
     h('p', { class: 'muted' }, line));
 }
 
@@ -423,11 +433,14 @@ function eventScreen() {
         : 'Could not load the event right now. Tap Try again below.'),
       h('button', { class: 'btn primary', onclick: () => { S.ev = null; render(); loadEvent(); } }, 'Try again')));
   }
-  if (v.none) {
-    return h('main', { class: 'screen' }, h('div', { class: 'empty' },
-      h('h2', { class: 'title' }, 'No game yet'),
-      h('p', null, 'The club admins have not opened a game. Keep learning and check back soon.'),
-      h('button', { class: 'btn primary', onclick: () => go('learn') }, 'Go to Learn')));
+  if (v.state === 'coming_soon' || v.none) {
+    return h('main', { class: 'screen' },
+      h('div', { class: 'empty' },
+        h('span', { class: 'tag' }, 'Coming Soon'),
+        h('h2', { class: 'title' }, '⏳ ' + (v.event ? v.event.name : 'Club Event Hunt')),
+        h('p', null, 'This event has not started yet. Once a club admin starts the event, you can join, solve puzzles, and scan QR passes to network.'),
+        v.event && v.event.meetNote ? h('p', { class: 'small muted' }, '📍 ' + v.event.meetNote) : null,
+        h('button', { class: 'btn primary', onclick: () => { S.ev = null; render(); loadEvent(); } }, 'Check status')));
   }
   const head = [
     h('h2', { class: 'title' }, '🎯 ' + v.event.name),
@@ -438,27 +451,63 @@ function eventScreen() {
     return h('main', { class: 'screen' }, head,
       h('section', { class: 'card' },
         h('h3', { class: 'sub' }, 'Find your hidden person'),
-        h('p', null, 'Someone from the club is waiting for you. Solve the puzzles for your course to learn who it is, then go and meet them.'),
-        h('div', { class: 'note' }, h('b', null, 'Good to know'),
-          h('span', null, 'You are only paired with someone of your own gender. If you join, the person who solves their puzzle sees your name and batch.')),
+        h('p', null, 'Solve the puzzles to unlock anonymous clues, find your person in real life, and scan their Profile QR Pass to validate and meet someone new!'),
+        h('div', { class: 'note' }, h('b', null, 'How it works'),
+          h('span', null, 'You are paired with someone of your own gender. Their name stays hidden until you meet them and scan their rotating Profile QR Pass.')),
         h('button', { class: 'btn primary block', disabled: S.busy, onclick: joinEventNow }, S.busy ? 'Joining…' : 'Join and play now')));
   }
   if (v.state === 'no_partner') {
     return h('main', { class: 'screen' }, head,
       h('div', { class: 'empty' }, h('h3', { class: 'sub' }, 'You solved everything!'),
-        h('p', null, 'Nobody else of your group has joined yet, so your hidden person is not here yet. You will get a message in the bot the moment they join.'),
+        h('p', null, 'Nobody else of your group has joined yet, so your hidden person is not here yet. You will get clues in the bot the moment they join.'),
         h('button', { class: 'btn ghost', onclick: loadEvent }, 'Check again')));
+  }
+  if (v.state === 'hunt') {
+    const c = v.clues;
+    return h('main', { class: 'screen' }, head,
+      h('section', { class: 'card' },
+        h('div', { class: 'card-head' },
+          h('h3', { class: 'sub' }, `🕵️ Round ${v.round || 1} — Find Your Person`),
+          h('span', { class: 'tag' }, 'Name hidden')),
+        h('p', { class: 'muted' }, 'Use these clues to find them in person, then scan their Profile QR Pass to verify!'),
+        c ? h('div', { class: 'clue-grid' },
+          h('div', { class: 'clue-box' }, h('span', null, 'Batch Year'), h('strong', null, `${c.batchYear} E.C.`)),
+          h('div', { class: 'clue-box' }, h('span', null, 'Track'), h('strong', null, c.track)),
+          c.language ? h('div', { class: 'clue-box' }, h('span', null, 'Language'), h('strong', null, c.language)) : null,
+          h('div', { class: 'clue-box' }, h('span', null, 'Badge Tier'), h('strong', null, c.badge))) : null),
+      h('section', { class: 'card' },
+        h('div', { class: 'card-head' },
+          h('h3', { class: 'sub' }, '📷 Scan Their Profile QR Pass'),
+          S.evScanning ? h('span', { class: 'tag' }, 'Live') : null),
+        h('div', { class: 'ev-cam-box' },
+          S.evScanning
+            ? [h('video', { id: 'ev-sc-video', playsinline: true, muted: true, autoplay: true }), h('div', { class: 'ev-reticle' })]
+            : h('div', { class: 'ev-cam-idle' },
+                h('strong', null, 'Ready to validate'),
+                h('span', null, 'Open camera to scan their Profile QR code, upload a photo, or paste their token.'))),
+        S.evCamErr ? h('div', { class: 'ev-err', role: 'alert' }, S.evCamErr) : null,
+        h('div', { class: 'ev-scan-btns' },
+          S.evScanning
+            ? h('button', { class: 'btn ghost small', onclick: () => { stopEvCamera(); render(); } }, 'Stop Camera')
+            : h('button', { class: 'btn primary small', onclick: startEvCamera }, 'Scan QR Camera'),
+          h('label', { class: 'btn ghost small ev-file-btn' }, 'Upload QR Photo',
+            h('input', { type: 'file', accept: 'image/*', capture: 'environment', onchange: handleEvQrImage }))),
+        h('div', { class: 'ev-answer-bar' },
+          h('input', { class: 'input', type: 'text', value: S.evScanInput, placeholder: 'Or paste their QR token', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
+            oninput: (e) => { S.evScanInput = e.target.value; },
+            onkeydown: (e) => { if (e.key === 'Enter') sendEventScan(S.evScanInput); } }),
+          h('button', { class: 'btn primary block', disabled: S.busy, onclick: () => sendEventScan(S.evScanInput) }, S.busy ? 'Validating…' : 'Validate QR Pass'))));
   }
   if (v.state === 'done') {
     const r = v.reveal;
     return h('main', { class: 'screen' }, head,
       h('section', { class: 'plate reveal' },
-        h('div', { class: 'plate-level' }, 'You cracked it'),
+        h('div', { class: 'plate-level' }, 'QR Verified · Match Confirmed!'),
         r ? h('div', { class: 'reveal-name' }, r.name) : h('div', { class: 'reveal-name' }, 'Ask an admin'),
         r ? h('div', { class: 'plate-next' }, 'Batch ' + r.batchYear + ' E.C.') : h('div', { class: 'plate-next' }, 'That person is no longer available.')),
-      h('p', null, 'Go and find them. Say hi! 👋'),
-      h('p', { class: 'small muted' }, `People found so far: ${v.rounds || 1}. You can see them any time in Profile, under Friends.`),
-      h('button', { class: 'btn primary block', disabled: S.busy, onclick: nextRoundNow }, 'Find another person'));
+      h('p', null, 'Awesome networking! Their Profile QR Pass rotated automatically. Ready for your next hidden match?'),
+      h('p', { class: 'small muted' }, `People verified so far: ${v.rounds || 1}. Seen anytime in Profile.`),
+      h('button', { class: 'btn primary block', disabled: S.busy, onclick: nextRoundNow }, 'Continue to next person'));
   }
   // play (inline answer box so it never overlaps the tabbar on iOS)
   return h('main', { class: 'screen' }, head,
@@ -561,10 +610,11 @@ function friendCard(people) {
 function meetSection() {
   const rows = S.meet;
   const ev = S.me && S.me.event;
-  const act = !ev ? null
+  const act = !ev || ev.comingSoon ? null
     : !ev.joined ? h('button', { class: 'btn primary block', onclick: () => go('event') }, 'Join the event game')
-    : ev.finished ? h('button', { class: 'btn primary block', disabled: S.busy, onclick: nextRoundNow }, 'Find another person')
-    : h('button', { class: 'btn primary block', onclick: () => go('event') }, 'Continue your puzzle');
+    : !ev.finished ? h('button', { class: 'btn primary block', onclick: () => go('event') }, 'Continue your puzzle')
+    : !ev.verified ? h('button', { class: 'btn primary block', onclick: () => go('event') }, 'Scan QR to verify match')
+    : h('button', { class: 'btn primary block', disabled: S.busy, onclick: nextRoundNow }, 'Continue to next person');
   if (!rows) return h('section', { class: 'card' }, h('h3', { class: 'sub' }, 'People you can meet'), h('div', { class: 'skel' }));
   return h('section', { class: 'card' },
     h('h3', { class: 'sub' }, 'People you can meet'),
@@ -635,7 +685,11 @@ async function nextRoundNow() {
   try {
     const r = await api('/event/next', {});
     if (r.result === 'started') { haptic('ok'); toast('New person, new puzzle!'); S.busy = false; return go('event'); }
-    toast(r.result === 'nobody_left' ? 'You have met everyone who joined so far. Check back when more people join.' : 'Finish your current puzzle first.');
+    const msg =
+      r.result === 'nobody_left' ? 'You have met everyone who joined so far. Check back when more people join.'
+      : r.result === 'not_verified' ? 'Find your hidden person and scan their QR pass first!'
+      : 'Finish your current puzzle first.';
+    toast(msg);
     S.ev = r.view || { none: true };
     refreshMe();
   } catch (e) { toast(msgFor(e)); }
@@ -677,12 +731,14 @@ function openContact(username) {
 async function refreshMe() { try { S.me = await api('/me'); } catch { /* keep old */ } }
 
 function go(tab) {
+  if (tab !== 'event') stopEvCamera();
   S.view = 'tab';
   S.tab = tab;
   if (tab === 'learn') { S.learnTrack = null; loadCatalog(); }
   if (tab === 'ranks') loadRanks();
-  if (tab === 'event') { S.ev = null; S.evInput = ''; loadEvent(); }
-  if (tab === 'profile') { S.sugg = null; S.meet = null; loadFriends(); loadMeet(); if (!S.myQr) loadMyQr(); }
+  if (tab === 'event') { S.ev = null; S.evInput = ''; S.evScanInput = ''; S.evCamErr = ''; loadEvent(); }
+  if (tab === 'profile') { S.sugg = null; S.meet = null; loadFriends(); loadMeet(); loadMyQr(); }
+  if (tab === 'home') { loadMyQr(); }
   if (tab === 'home' || tab === 'play' || tab === 'profile') refreshMe().then(render);
   haptic();
   render();
@@ -777,7 +833,8 @@ async function joinEventNow() {
   try {
     const r = await api('/event/join', {});
     if (r.result === 'no_context') { S.busy = false; toast('Choose a language first, then join.'); S.view = 'tab'; return go('learn'); }
-    if (r.result === 'joined') { haptic('ok'); toast("You're in!"); }
+    if (r.result === 'not_started') toast('Coming Soon — wait for an admin to start the event.');
+    else if (r.result === 'joined') { haptic('ok'); toast("You're in!"); }
     else if (r.result === 'closed') toast('This event is over.');
     S.ev = r.view || { none: true };
     refreshMe();
@@ -794,8 +851,123 @@ async function sendEventAnswer() {
     if (r.result === 'wrong') { haptic('error'); toast('Not yet. Read it again and try once more.'); }
     else if (r.result === 'slow') toast('Slow down a little, then try again.');
     else if (r.result === 'next') { haptic('ok'); toast('Correct! Next stage.'); S.evInput = ''; window.scrollTo(0, 0); }
-    else if (r.result === 'done') { haptic('ok'); S.evInput = ''; window.scrollTo(0, 0); refreshMe(); }
+    else if (r.result === 'done') { haptic('ok'); toast('Solved! Find them & scan their QR.'); S.evInput = ''; window.scrollTo(0, 0); refreshMe(); }
     else if (!r.view) S.ev = { none: true };
+  } catch (e) { toast(msgFor(e)); }
+  S.busy = false; render();
+}
+
+let evStream = null;
+let evRaf = null;
+const evCanvas = document.createElement('canvas');
+let lastEvScan = '';
+let lastEvScanAt = 0;
+
+function stopEvCamera() {
+  S.evScanning = false;
+  if (evRaf) { cancelAnimationFrame(evRaf); evRaf = null; }
+  if (evStream) {
+    for (const t of evStream.getTracks()) t.stop();
+    evStream = null;
+  }
+  const v = document.getElementById('ev-sc-video');
+  if (v) v.srcObject = null;
+}
+
+async function startEvCamera() {
+  S.evCamErr = '';
+  stopEvCamera();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    S.evCamErr = 'Camera unavailable here. Upload a QR photo or paste their token.';
+    return render();
+  }
+  try {
+    evStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    S.evScanning = true;
+    render();
+    requestAnimationFrame(tickEvCamera);
+  } catch (e) {
+    S.evCamErr = 'Could not access camera (' + (e.message || 'denied') + '). Upload a QR photo or paste their token.';
+    S.evScanning = false;
+    render();
+  }
+}
+
+function tickEvCamera() {
+  if (!S.evScanning || !evStream) return;
+  const v = document.getElementById('ev-sc-video');
+  if (!v) return;
+  if (v.srcObject !== evStream) { v.srcObject = evStream; v.play().catch(() => {}); }
+  if (v.readyState >= 2 && v.videoWidth > 0 && typeof window.jsQR === 'function') {
+    evCanvas.width = v.videoWidth;
+    evCanvas.height = v.videoHeight;
+    const ctx = evCanvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(v, 0, 0, evCanvas.width, evCanvas.height);
+    const img = ctx.getImageData(0, 0, evCanvas.width, evCanvas.height);
+    const hit = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+    if (hit && hit.data) {
+      const now = Date.now();
+      if (hit.data !== lastEvScan || now - lastEvScanAt > 3000) {
+        lastEvScan = hit.data;
+        lastEvScanAt = now;
+        S.evScanInput = hit.data;
+        sendEventScan(hit.data);
+        return;
+      }
+    }
+  }
+  evRaf = requestAnimationFrame(tickEvCamera);
+}
+
+function handleEvQrImage(e) {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file || typeof window.jsQR !== 'function') return;
+  S.evCamErr = '';
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+    evCanvas.width = Math.round(img.width * scale);
+    evCanvas.height = Math.round(img.height * scale);
+    const ctx = evCanvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, evCanvas.width, evCanvas.height);
+    const d = ctx.getImageData(0, 0, evCanvas.width, evCanvas.height);
+    const hit = window.jsQR(d.data, d.width, d.height, { inversionAttempts: 'attemptBoth' });
+    if (!hit || !hit.data) { S.evCamErr = 'No QR code found in that image.'; return render(); }
+    S.evScanInput = hit.data;
+    sendEventScan(hit.data);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); S.evCamErr = 'Could not read image.'; render(); };
+  img.src = url;
+}
+
+async function sendEventScan(raw) {
+  const code = (raw || '').trim();
+  if (!code || S.busy) return;
+  S.busy = true; S.evCamErr = ''; render();
+  try {
+    const r = await api('/event/scan', { code });
+    if (r.view) S.ev = r.view;
+    if (r.result === 'verified') {
+      stopEvCamera();
+      haptic('ok');
+      toast('Verified! You found ' + r.target.name + '!');
+      S.evScanInput = '';
+      refreshMe();
+    } else if (r.result === 'wrong_person') {
+      haptic('error');
+      S.evCamErr = 'Not your hidden person! Check the clues and keep looking.';
+      toast('Wrong person — keep looking!');
+    } else if (r.result === 'invalid_qr') {
+      S.evCamErr = 'Invalid Club QR code. Scan their Profile QR Pass.';
+    } else if (r.result === 'already_verified') {
+      stopEvCamera();
+      toast('Already verified!');
+    } else {
+      S.evCamErr = 'Cannot validate right now.';
+    }
   } catch (e) { toast(msgFor(e)); }
   S.busy = false; render();
 }
@@ -870,6 +1042,9 @@ function render() {
   }
   if (S.overlay && S.result) kids.push(overlayEl());
   root.replaceChildren(...kids);
+  if (S.tab === 'event' && S.ev && S.ev.state === 'hunt' && S.evScanning && evStream) {
+    requestAnimationFrame(tickEvCamera);
+  }
 
   if (tg && tg.BackButton) {
     const back = S.view !== 'tab' || (S.tab === 'learn' && S.learnTrack !== null);
@@ -912,6 +1087,7 @@ async function boot() {
   render();
   try {
     S.me = await api('/me');
+    loadMyQr();
   } catch (e) {
     S.gate =
       e.code === 'not_registered' ? ['Join the club first', 'Open the bot and finish sign-up first, then reopen the app.']

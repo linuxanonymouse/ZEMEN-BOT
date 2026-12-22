@@ -251,6 +251,29 @@ code.ic { font-family: var(--mono); background: var(--wash); padding: 2px 7px; b
 .reveal { grid-template-columns: 1fr; text-align: center; padding: 28px 20px; }
 .reveal-name { font-size: 30px; font-weight: 800; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 
+.clue-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.clue-box { background: rgba(6, 43, 19, 0.7); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
+.clue-box span { font-size: 12px; color: var(--muted); }
+.clue-box strong { font-size: 15px; color: var(--brand-hi); }
+
+.ev-cam-box {
+  position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 300px;
+  border-radius: 14px; overflow: hidden; background: #03190b; border: 1px solid var(--line);
+  display: grid; place-items: center;
+}
+.ev-cam-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ev-reticle {
+  position: absolute; width: min(180px, 56%); aspect-ratio: 1;
+  border: 2.5px solid var(--brand); border-radius: 16px;
+  box-shadow: 0 0 0 9999px rgba(3, 25, 11, 0.42); pointer-events: none;
+}
+.ev-cam-idle { text-align: center; padding: 16px; color: var(--muted); font-size: 13px; display: grid; gap: 6px; }
+.ev-scan-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.ev-scan-btns > * { flex: 1 1 130px; }
+.ev-file-btn { position: relative; overflow: hidden; cursor: pointer; }
+.ev-file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ev-err { color: var(--bad); font-size: 13px; }
+
 .ainote { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .guard { position: relative; }
 .covered { filter: blur(16px); pointer-events: none; user-select: none; }

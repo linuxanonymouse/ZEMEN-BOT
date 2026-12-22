@@ -73,7 +73,10 @@ vi.mock('../src/services/adminDashboard.js', async (importOriginal) => {
 
 vi.mock('../src/services/events.js', () => ({
   currentEvent: async () => ({ id: 1, name: 'Arena Hunt', status: 'live', meetNote: 'Hall A' }),
-  eventStats: async () => [{ gender: 'male', joined: 2, paired: 2, finished: 1, waiting: 0 }],
+  createEvent: async () => ({ event: { id: 1, name: 'Arena Hunt', status: 'open', meetNote: '' } }),
+  startEvent: async () => ({ ok: true, event: { id: 1, name: 'Arena Hunt', status: 'live', meetNote: '' } }),
+  pauseEvent: async () => ({ id: 1, name: 'Arena Hunt', status: 'open', meetNote: '' }),
+  eventStats: async () => [{ gender: 'male', joined: 2, paired: 2, finished: 1, verified: 0, waiting: 0 }],
   setEventName: async () => null,
   setMeetNote: async () => null,
   endEvent: async () => null,

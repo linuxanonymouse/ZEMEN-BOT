@@ -282,14 +282,27 @@ async function saveEventSettings(e) {
   render();
 }
 
-async function resetEventRound() {
-  if (S.busy || !window.confirm('Start a fresh event round for everyone?')) return;
+async function runEventAction(action) {
+  if (S.busy) return;
+  if (action === 'end' && !window.confirm('End the current event? Students will see Coming Soon until you start a new one.')) return;
   S.busy = true;
   render();
   try {
-    S.eventData = await api('/event', { body: { endRound: true } });
-    toast('Fresh event round started');
-  } catch { toast('Could not restart event'); }
+    S.eventData = await api('/event', {
+      body: {
+        action,
+        name: S.evNameInput.trim().length >= 3 ? S.evNameInput.trim() : undefined,
+        meetNote: S.evNoteInput.trim(),
+      },
+    });
+    const labels = {
+      create: 'Event created (Coming Soon)',
+      start: 'Event is now LIVE!',
+      pause: 'Event paused (Coming Soon)',
+      end: 'Event ended (Coming Soon)',
+    };
+    toast(labels[action] || 'Updated');
+  } catch { toast('Could not update event'); }
   S.busy = false;
   render();
 }
@@ -638,31 +651,46 @@ function eventTab() {
   const ed = S.eventData;
   const ev = ed && ed.event;
   const stats = (ed && ed.stats) || [];
+  const isLive = ev && ev.status === 'live';
   return [
     h('div', { class: 'adm-sec-head' },
       h('h2', null, 'Event Game Control'),
       h('button', { class: 'btn ghost small', onclick: loadEvent }, 'Refresh')),
-    ev
-      ? [
-          h('div', { class: 'adm-kpis' }, ['male', 'female'].map((g) => {
-            const r = stats.find((x) => x.gender === g) || { joined: 0, paired: 0, waiting: 0, finished: 0 };
-            return [
-              h('div', { class: 'adm-kpi' }, h('strong', null, r.joined), h('span', null, `${g === 'male' ? 'Men' : 'Women'} joined`)),
-              h('div', { class: 'adm-kpi' }, h('strong', null, r.finished), h('span', null, `${g === 'male' ? 'Men' : 'Women'} finished`)),
-            ];
-          })),
+    !ed
+      ? h('div', { class: 'skel' })
+      : [
+          h('section', { class: 'card' },
+            h('div', { class: 'card-head' },
+              h('h3', { class: 'sub' }, ev ? ev.name : 'No Active Event'),
+              h('span', { class: 'tag ' + (isLive ? 'qr' : 'warn') }, isLive ? 'LIVE' : 'Coming Soon')),
+            h('p', { class: 'small muted' }, isLive
+              ? 'Students can join, solve puzzles, get anonymous clues, and scan each other’s rotating Profile QR Pass.'
+              : 'Students currently see Coming Soon. Click Start Event when you are ready for everyone to play.'),
+            h('div', { class: 'sc-controls' },
+              !isLive
+                ? h('button', { class: 'btn primary', disabled: S.busy, onclick: () => runEventAction('start') }, '🚀 Start Event Now')
+                : h('button', { class: 'btn ghost', disabled: S.busy, onclick: () => runEventAction('pause') }, '⏸ Pause (Coming Soon)'),
+              ev
+                ? h('button', { class: 'btn ghost', disabled: S.busy, onclick: () => runEventAction('end') }, '🏁 End Event')
+                : h('button', { class: 'btn ghost', disabled: S.busy, onclick: () => runEventAction('create') }, '➕ Prepare Draft (Coming Soon)'))),
+          ev
+            ? h('div', { class: 'adm-kpis' }, ['male', 'female'].map((g) => {
+                const r = stats.find((x) => x.gender === g) || { joined: 0, paired: 0, waiting: 0, finished: 0, verified: 0 };
+                return [
+                  h('div', { class: 'adm-kpi' }, h('strong', null, r.joined), h('span', null, `${g === 'male' ? 'Men' : 'Women'} joined`)),
+                  h('div', { class: 'adm-kpi' }, h('strong', null, r.verified || 0), h('span', null, `${g === 'male' ? 'Men' : 'Women'} QR verified`)),
+                ];
+              }))
+            : null,
           h('section', { class: 'card' },
             h('h3', { class: 'sub' }, 'Event Settings'),
             h('form', { class: 'adm-form', onsubmit: saveEventSettings },
               h('label', { class: 'adm-field' }, 'Event name',
-                h('input', { type: 'text', value: S.evNameInput, oninput: (e) => { S.evNameInput = e.target.value; } })),
+                h('input', { type: 'text', value: S.evNameInput, placeholder: 'e.g. Friday Code Hunt', oninput: (e) => { S.evNameInput = e.target.value; } })),
               h('label', { class: 'adm-field' }, 'Meet-up note',
                 h('input', { type: 'text', value: S.evNoteInput, placeholder: 'e.g. Main Hall, 4:00 PM', oninput: (e) => { S.evNoteInput = e.target.value; } })),
-              h('div', { class: 'sc-controls' },
-                h('button', { class: 'btn primary', type: 'submit', disabled: S.busy }, 'Save Event'),
-                h('button', { class: 'btn ghost', type: 'button', disabled: S.busy, onclick: resetEventRound }, 'Start Fresh Round')))),
-        ]
-      : h('div', { class: 'skel' }),
+              h('button', { class: 'btn primary', type: 'submit', disabled: S.busy }, 'Save Settings'))),
+        ],
   ];
 }
 

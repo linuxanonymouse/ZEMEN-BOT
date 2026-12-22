@@ -24,7 +24,20 @@ import {
   suggestions,
   type Notify,
 } from './services/friends.js';
-import { currentEvent, eventBrief, eventView, foundText, join as joinEvent, meetups, nextRound, revealsForMatched, revealTarget, submitAnswer as submitEventAnswer } from './services/events.js';
+import {
+  currentEvent,
+  eventBrief,
+  eventView,
+  foundText,
+  join as joinEvent,
+  meetups,
+  nextRound,
+  revealsForMatched,
+  targetClues,
+  submitAnswer as submitEventAnswer,
+  verifyTargetScan,
+  type TargetClues,
+} from './services/events.js';
 import { cooldown, seededShuffle } from './util.js';
 
 declare module 'fastify' {
@@ -102,8 +115,10 @@ export async function registerApi(app: FastifyInstance, notify: Notify) {
 
       api.get('/me', async (req) => mePayload(req.student!));
 
-      api.get('/my-qr', async (req) => {
-        const s = req.student!;
+      api.get('/my-qr', async (req, reply) => {
+        reply.header('Cache-Control', 'no-store');
+        const [fresh] = await db.select().from(students).where(eq(students.id, req.student!.id));
+        const s = fresh ?? req.student!;
         const token = await ensureMemberToken(s);
         const qr = await renderMemberQr(token);
         return {
@@ -316,18 +331,41 @@ export async function registerApi(app: FastifyInstance, notify: Notify) {
         }
       });
 
+      const clueMsg = (c: TargetClues, meetNote: string) =>
+        `• Batch: ${c.batchYear} E.C.\n• Track: ${c.track}${c.language ? ` (${c.language})` : ''}\n• Badge: ${c.badge}${meetNote ? `\n📍 ${meetNote}` : ''}`;
+
       api.post('/event/join', async (req) => {
         const s = req.student!;
         const e = await currentEvent();
-        if (!e) return { result: 'closed', view: null };
+        if (!e || e.status !== 'live') return { result: 'not_started', view: await eventView(s, { openWindow: false }) };
         const result = await joinEvent(s, e);
         if (result.kind === 'joined') {
-          // Players who had already finished but had nobody to find: their person has arrived.
+          // Players who had already finished but had nobody to find: their person has arrived (clues only, no name).
           for (const r of await revealsForMatched(result.matched)) {
-            notify(r.telegramId, `🎉 Your hidden person has arrived!\n\nYour person is ${r.name} (batch ${r.batchYear} E.C.).${e.meetNote ? `\n📍 ${e.meetNote}` : ''}\n\nGo and find them. Say hi! 👋`);
+            notify(
+              r.telegramId,
+              `🎉 Your hidden person has arrived!\n\nClues to find them:\n${clueMsg(r.clues, e.meetNote)}\n\nFind them in person and scan their Club QR Pass in the app to confirm!`,
+            );
           }
         }
         return { result: result.kind, view: await eventView(s, { openWindow: true }) };
+      });
+
+      // Verify finding the hidden person by scanning their rotating Club QR Pass.
+      api.post('/event/scan', async (req, reply) => {
+        const body = z.object({ code: z.string().trim().min(1).max(512) }).safeParse(req.body);
+        if (!body.success) return bad(reply);
+        const s = req.student!;
+        if (!cooldown(`evscan:${s.id}`, 1500)) return reply.code(429).send({ error: 'slow_down' });
+        const r = await verifyTargetScan(s, body.data.code);
+        if (r.kind === 'verified') {
+          notify(
+            r.target.telegramId,
+            `🤝 You were just found & verified via QR scan! Your Profile QR Pass has automatically refreshed to a new code so you can keep networking. (/myqr)`,
+          );
+          return { result: 'verified', target: { name: r.target.name, batchYear: r.target.batchYear }, rounds: r.rounds, view: await eventView(s, { openWindow: false }) };
+        }
+        return { result: r.kind, view: await eventView(s, { openWindow: false }) };
       });
 
       // Another round: a new hidden person (never someone already found) and new puzzles.
@@ -338,7 +376,7 @@ export async function registerApi(app: FastifyInstance, notify: Notify) {
         return { result: r.kind, view: await eventView(s, { openWindow: true }) };
       });
 
-      // Everyone the student has found so far (same gender only).
+      // Everyone the student has found and QR-verified so far (same gender only).
       api.get('/meetups', async (req) => ({ rows: await meetups(req.student!) }));
 
       api.post('/event/answer', async (req, reply) => {
@@ -347,10 +385,11 @@ export async function registerApi(app: FastifyInstance, notify: Notify) {
         const s = req.student!;
         const r = await submitEventAnswer(s, body.data.answer, { open: true });
         if (r.kind === 'done' && r.player.targetId) {
-          // Tell the hidden person that someone is looking for them (never who).
+          // Tell the hidden person that someone is looking for them (never who), and send them clues? No: clues are in eventView.
           const e = await currentEvent();
-          const t = await revealTarget(s, r.player);
-          if (e && t) notify(t.telegramId, foundText(e));
+          const [t] = await db.select({ telegramId: students.telegramId }).from(students).where(eq(students.id, r.player.targetId));
+          const clues = await targetClues(s, r.player);
+          if (e && t && clues) notify(t.telegramId, foundText(e));
         }
         return { result: r.kind, view: await eventView(s, { openWindow: true }) };
       });

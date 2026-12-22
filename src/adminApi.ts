@@ -18,7 +18,7 @@ import { consumeOneTimeAdminLink } from './auth/initData.js';
 import { config } from './config.js';
 import { setVerified } from './services/admins.js';
 import { members, membersCsv, setMemberStatus, summary } from './services/adminDashboard.js';
-import { currentEvent, endEvent, eventStats, setEventName, setMeetNote } from './services/events.js';
+import { currentEvent, createEvent, endEvent, eventStats, pauseEvent, setEventName, setMeetNote, startEvent } from './services/events.js';
 import { flaggedStudents, pendingVerification } from './services/flags.js';
 import { createInvite, INVITE_DAYS, INVITE_USES, revokeAllInvites } from './services/invites.js';
 
@@ -176,15 +176,33 @@ export async function registerAdminApi(app: FastifyInstance, getBotUsername?: ()
         authed.post('/event', async (req, reply) => {
           const body = z
             .object({
+              action: z.enum(['create', 'start', 'pause', 'end']).optional(),
               name: z.string().trim().min(3).max(80).optional(),
               meetNote: z.string().trim().max(300).optional(),
               endRound: z.boolean().optional(),
             })
             .safeParse(req.body);
           if (!body.success) return reply.code(400).send({ error: 'bad_request' });
-          if (body.data.endRound) await endEvent();
-          if (body.data.name) await setEventName(body.data.name);
-          if (body.data.meetNote !== undefined) await setMeetNote(body.data.meetNote);
+
+          const who = await resolveAdminRequest(req);
+          const by = who && !('forbidden' in who) && who.telegramId ? who.telegramId : 0;
+
+          if (body.data.action === 'create') {
+            await createEvent(body.data.name || 'Arena Hunt', by, { status: 'open', meetNote: body.data.meetNote ?? '' });
+          } else if (body.data.action === 'start') {
+            const cur = await currentEvent();
+            await startEvent(cur, by);
+            if (body.data.name) await setEventName(body.data.name);
+            if (body.data.meetNote !== undefined) await setMeetNote(body.data.meetNote);
+          } else if (body.data.action === 'pause') {
+            await pauseEvent();
+          } else if (body.data.action === 'end' || body.data.endRound) {
+            await endEvent();
+          } else {
+            if (body.data.name) await setEventName(body.data.name);
+            if (body.data.meetNote !== undefined) await setMeetNote(body.data.meetNote);
+          }
+
           const e = await currentEvent();
           const stats = e ? await eventStats(e) : [];
           return {
