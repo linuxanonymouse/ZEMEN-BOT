@@ -40,6 +40,31 @@ fetch('/api/batch-years')
   })
   .catch(() => err('Could not load batch years. Close and reopen this page.'));
 
+fetch('/api/terms')
+  .then((r) => r.json())
+  .then((doc) => {
+    const box = $('termsBox');
+    box.replaceChildren();
+    const intro = document.createElement('p');
+    intro.textContent = doc.intro;
+    box.append(intro);
+    for (const sec of doc.sections || []) {
+      const wrap = document.createElement('div');
+      const h4 = document.createElement('h4');
+      h4.textContent = sec.title;
+      wrap.append(h4);
+      for (const pText of sec.paragraphs || []) {
+        const p = document.createElement('p');
+        p.textContent = pText;
+        wrap.append(p);
+      }
+      box.append(wrap);
+    }
+  })
+  .catch(() => {
+    $('termsBox').textContent = 'Read our full Terms & Agreement at /terms.';
+  });
+
 setTimeout(() => {
   auth = auth || resolveSignupAuth();
   if (!auth) {
@@ -60,6 +85,9 @@ $('f').addEventListener('submit', async (e) => {
   if (fullName.length < 2) return err('Please enter your full name.');
   if (!batchYear) return err('Please choose your batch year.');
   if (!g) return err('Please choose your gender.');
+  if (!$('agree').checked) {
+    return err('You must agree to the Terms & Agreement (including Partner & Event Sponsor terms) to join.');
+  }
 
   $('go').disabled = true;
   $('go').textContent = 'Joining…';
@@ -75,6 +103,7 @@ $('f').addEventListener('submit', async (e) => {
         gender: g.value,
         showName: $('show').checked,
         allowDm: $('dm').checked,
+        acceptTerms: true,
       }),
     });
     const data = await res.json().catch(() => ({}));

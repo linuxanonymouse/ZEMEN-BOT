@@ -51,9 +51,23 @@
     background: #062b13; font-weight: 600; cursor: pointer;
   }
   .seg input:checked + span { border-color: var(--accent); background: var(--card-hi); color: var(--accent-hi); box-shadow: 0 0 0 2px var(--accent) inset; }
-  .check { display: flex; gap: 10px; align-items: center; font-weight: 500; }
-  .check input { width: 22px; height: 22px; accent-color: var(--accent); }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 500; font-size: 14px; line-height: 1.45; }
+  .check input { width: 22px; height: 22px; flex: none; margin-top: 2px; accent-color: var(--accent); }
   .note { color: var(--hint); font-size: 13px; margin: 6px 0 0; }
+  .terms-panel {
+    border: 1px solid var(--line); border-radius: 14px; background: #062b13; padding: 12px 14px;
+    display: grid; gap: 10px;
+  }
+  .terms-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .terms-panel-head strong { font-size: 14px; color: var(--accent-hi); }
+  .terms-panel-head a { color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: underline; }
+  .terms-scroll {
+    max-height: 210px; overflow-y: auto; padding-right: 6px; font-size: 13px; line-height: 1.55;
+    color: var(--hint); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 4px;
+    display: grid; gap: 10px;
+  }
+  .terms-scroll h4 { margin: 0 0 3px; font-size: 13px; color: var(--text); }
+  .terms-scroll p { margin: 0; }
   button, .btn-link {
     min-height: 52px; border: 0; border-radius: 14px;
     background: linear-gradient(180deg, var(--accent-hi), var(--accent));
@@ -108,6 +122,18 @@
 
     <label class="check"><input id="show" type="checkbox" checked /> Show my name to club members</label>
     <label class="check"><input id="dm" type="checkbox" /> Allow club members to message me</label>
+
+    <div class="terms-panel">
+      <div class="terms-panel-head">
+        <strong>Terms, Partner Data &amp; Sponsor Agreement</strong>
+        <a href="/terms" target="_blank" rel="noopener">Full page</a>
+      </div>
+      <div id="termsBox" class="terms-scroll" tabindex="0" aria-label="Terms and Agreement text">Loading Terms &amp; Agreement…</div>
+      <label class="check">
+        <input id="agree" type="checkbox" required />
+        <span>I have read and agree to the <b>Terms &amp; Agreement</b>, including sharing my inputted data with Club Partners and allowing Event Sponsors to view subscriber details, and I simultaneously agree to our Partners’ and Event Sponsors’ Terms &amp; Agreements.</span>
+      </label>
+    </div>
 
     <div class="err" id="err" role="alert"></div>
     <button id="go" type="submit">Join the club</button>

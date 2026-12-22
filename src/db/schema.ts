@@ -64,6 +64,8 @@ export const students = pgTable(
     activeLanguageId: integer('active_language_id').references(() => languages.id),
     inviteId: integer('invite_id').references(() => invites.id),
     memberToken: text('member_token').unique(),
+    termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
+    termsVersion: text('terms_version'),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

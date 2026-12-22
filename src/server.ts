@@ -10,6 +10,7 @@ import { students } from './db/schema.js';
 import { eq } from 'drizzle-orm';
 import { consumeInvite, findValidInvite } from './services/invites.js';
 import { newMemberToken, renderMemberQr } from './services/memberQr.js';
+import { TERMS_DOCUMENT, TERMS_VERSION } from './services/terms.js';
 import { cooldown, esc } from './util.js';
 import type { Ctx } from './bot.js';
 import { mainMenu } from './menu.js';
@@ -27,6 +28,7 @@ const signupSchema = z.object({
   gender: z.enum(['male', 'female']),
   showName: z.boolean().default(true),
   allowDm: z.boolean().default(false),
+  acceptTerms: z.literal(true),
 });
 
 export async function createServer(bot: Bot<Ctx>) {
@@ -57,10 +59,14 @@ export async function createServer(bot: Bot<Ctx>) {
   app.get('/', async () => ({ ok: true, name: 'CodeClub Arena' }));
   app.get('/health', async () => ({ ok: true }));
   app.get('/api/batch-years', async () => config.BATCH_YEARS);
+  app.get('/api/terms', async () => TERMS_DOCUMENT);
   app.get('/api/bot-info', async () => ({
     botUsername: bot.botInfo?.username ?? null,
     openSignup: config.OPEN_SIGNUP,
   }));
+  app.get('/terms', (_req, reply) =>
+    reply.header('Cache-Control', 'no-cache').header('Content-Security-Policy', appCsp).sendFile('terms.html'),
+  );
   app.get('/signup', (_req, reply) =>
     reply.header('Cache-Control', 'no-cache').header('Content-Security-Policy', appCsp).sendFile('signup.html'),
   );
@@ -98,7 +104,14 @@ export async function createServer(bot: Bot<Ctx>) {
   app.post('/api/signup', async (req, reply) => {
     if (!cooldown(`ip:${req.ip}`, 1000)) return reply.code(429).send({ error: 'Too fast. Try again in a moment.' });
     const body = signupSchema.safeParse(req.body);
-    if (!body.success) return reply.code(400).send({ error: 'Please fill in every field correctly.' });
+    if (!body.success) {
+      const termsMissing = body.error.issues.some((i) => i.path.includes('acceptTerms'));
+      return reply.code(400).send({
+        error: termsMissing
+          ? 'You must read and agree to the Terms & Agreement (including Partner and Event Sponsor terms) to join.'
+          : 'Please fill in every field correctly.',
+      });
+    }
 
     // Identity comes ONLY from the signed initData or bot-signed browserToken.
     const user = body.data.initData
@@ -133,6 +146,8 @@ export async function createServer(bot: Bot<Ctx>) {
           privacyAllowDm: body.data.allowDm,
           inviteId: invite?.id ?? null,
           memberToken,
+          termsAcceptedAt: new Date(),
+          termsVersion: TERMS_VERSION,
         });
       });
     } catch (e) {

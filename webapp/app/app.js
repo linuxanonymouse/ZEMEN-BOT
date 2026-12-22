@@ -540,7 +540,8 @@ function profileScreen() {
         faq('How do I earn XP?', 'Each correct answer gives XP. You get full XP on the first try, 60% on the second and 30% on the third.'),
         faq('What do hints cost?', 'Hint 1 costs 10% of the XP, hint 2 costs 20% and hint 3 costs 40%. The concept tip is always free.'),
         faq('What unlocks multiplayer?', 'Your badge. Check the Play tab to see what each tier unlocks.'),
-        faq('Who can see me?', 'Names, rankings and help lists only show members of your own group. Other members only ever see anonymous counts.'))));
+        faq('Who can see me?', 'Names, rankings and help lists only show members of your own group. Other members only ever see anonymous counts.')),
+      h('a', { class: 'btn ghost block', href: '/terms', target: '_blank', rel: 'noopener' }, 'Terms, Partners & Sponsor Agreement')));
 }
 const grow = (name, batch) => h('div', { class: 'grow' }, h('span', { class: 'name' }, name), h('span', { class: 'small' }, 'Batch ' + batch));
 
