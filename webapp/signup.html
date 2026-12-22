@@ -54,20 +54,12 @@
   .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 500; font-size: 14px; line-height: 1.45; }
   .check input { width: 22px; height: 22px; flex: none; margin-top: 2px; accent-color: var(--accent); }
   .note { color: var(--hint); font-size: 13px; margin: 6px 0 0; }
-  .terms-panel {
-    border: 1px solid var(--line); border-radius: 14px; background: #062b13; padding: 12px 14px;
-    display: grid; gap: 10px;
+  .consent-group {
+    display: grid; gap: 10px; padding-top: 4px; border-top: 1px solid var(--line);
   }
-  .terms-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .terms-panel-head strong { font-size: 14px; color: var(--accent-hi); }
-  .terms-panel-head a { color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: underline; }
-  .terms-scroll {
-    max-height: 210px; overflow-y: auto; padding-right: 6px; font-size: 13px; line-height: 1.55;
-    color: var(--hint); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 4px;
-    display: grid; gap: 10px;
+  .terms-link {
+    color: var(--accent-hi); text-decoration: underline; font-weight: 700;
   }
-  .terms-scroll h4 { margin: 0 0 3px; font-size: 13px; color: var(--text); }
-  .terms-scroll p { margin: 0; }
   button, .btn-link {
     min-height: 52px; border: 0; border-radius: 14px;
     background: linear-gradient(180deg, var(--accent-hi), var(--accent));
@@ -78,7 +70,14 @@
     min-height: 48px; border-radius: 14px; border: 1px solid var(--line);
     background: rgba(246, 185, 34, 0.1); color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer; width: 100%;
   }
-  button:disabled { opacity: .5; cursor: default; }
+  button:disabled {
+    background: #3d4841;
+    color: #9ba59f;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: none;
+    opacity: 0.78;
+    cursor: not-allowed;
+  }
   .err { color: var(--danger); font-size: 14px; min-height: 20px; }
 
   .pass-card {
@@ -120,32 +119,17 @@
       <p class="note">You will only see and be seen by members of the same gender. This cannot be changed later by you.</p>
     </div>
 
-    <label class="check"><input id="show" type="checkbox" checked /> Show my name to club members</label>
-    <label class="check"><input id="dm" type="checkbox" /> Allow club members to message me</label>
-
-    <div class="terms-panel">
-      <div class="terms-panel-head">
-        <strong>Terms, Partner Data &amp; Sponsor Agreement</strong>
-        <a href="/terms" target="_blank" rel="noopener">Full page</a>
-      </div>
-      <div id="termsBox" class="terms-scroll" tabindex="0" aria-label="Terms and Agreement text">Loading Terms &amp; Agreement…</div>
-      <div class="note" id="agreeCount" style="color:var(--accent-hi);font-weight:700;">Required agreements: 0 of 3 accepted (all 3 required to register)</div>
+    <div class="consent-group">
+      <label class="check"><input id="show" type="checkbox" required /> <span>Show my name to club members</span></label>
+      <label class="check"><input id="dm" type="checkbox" required /> <span>Allow club members to message me</span></label>
       <label class="check">
-        <input id="agreeTerms" type="checkbox" required />
-        <span>1. I have read and agree to ALL sections of the <b>CodeClub Arena Master Terms &amp; Agreement</b> (account accuracy, anti-cheat, rotating QR Pass, and community rules).</span>
-      </label>
-      <label class="check">
-        <input id="agreePartners" type="checkbox" required />
-        <span>2. I agree to share my <b>User-Inputted Data</b> with CodeClub Arena’s <b>Partners</b> to ensure smooth operation &amp; integrity, and I also agree to our <b>Partners’ Terms &amp; Agreements</b>.</span>
-      </label>
-      <label class="check">
-        <input id="agreeSponsors" type="checkbox" required />
-        <span>3. I agree that <b>Event Sponsors</b> may view our subscribers &amp; registration details, and I also agree to our <b>Event Sponsors’ Terms &amp; Agreements</b>.</span>
+        <input id="agree" type="checkbox" required />
+        <span>I agree to the <a class="terms-link" href="/terms" target="_blank" rel="noopener">terms and agreement</a> of Zemen Labs</span>
       </label>
     </div>
 
     <div class="err" id="err" role="alert"></div>
-    <button id="go" type="submit">Join the club</button>
+    <button id="go" type="submit" disabled>Join the club</button>
   </form>
 
   <section id="pass" class="pass-card" aria-live="polite">

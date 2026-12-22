@@ -92,7 +92,7 @@ describe('Terms & Agreement + signup enforcement', () => {
     }
   });
 
-  it('serves /api/terms, /terms, and fixed /static/terms.js cleanly', async () => {
+  it('serves /api/terms, /terms, /signup, and /static/terms.js cleanly', async () => {
     const app = await createServer(mockBot);
     const apiRes = await app.inject({ url: '/api/terms' });
     expect(apiRes.statusCode).toBe(200);
@@ -102,12 +102,20 @@ describe('Terms & Agreement + signup enforcement', () => {
     expect(htmlRes.statusCode).toBe(200);
     expect(htmlRes.headers['content-type']).toContain('text/html');
 
+    const signupRes = await app.inject({ url: '/signup' });
+    expect(signupRes.statusCode).toBe(200);
+    expect(signupRes.body).toContain('href="/terms"');
+    expect(signupRes.body).toContain('terms and agreement');
+    expect(signupRes.body).toContain('of Zemen Labs');
+    expect(signupRes.body).not.toContain('id="termsBox"');
+    expect(signupRes.body).toContain('disabled>Join the club');
+
     const jsRes = await app.inject({ url: '/static/terms.js' });
     expect(jsRes.statusCode).toBe(200);
     expect(jsRes.body).toContain('...sections.map');
   });
 
-  it('blocks signup unless all three agreements are accepted and records terms acceptance when all accepted', async () => {
+  it('blocks signup unless showName, allowDm, and acceptTerms are all true', async () => {
     const app = await createServer(mockBot);
     const initData = makeInitData(777001);
 
@@ -130,12 +138,29 @@ describe('Terms & Agreement + signup enforcement', () => {
         fullName: 'Test Student',
         batchYear: 2017,
         gender: 'male',
+        showName: true,
+        allowDm: false,
         acceptTerms: true,
-        acceptPartnerTerms: true,
-        acceptSponsorTerms: false,
       },
     });
     expect(partial.statusCode).toBe(400);
+    expect(insertedValues).toHaveLength(0);
+
+    const noShow = await app.inject({
+      method: 'POST',
+      url: '/api/signup',
+      remoteAddress: '10.0.0.4',
+      payload: {
+        initData,
+        fullName: 'Test Student',
+        batchYear: 2017,
+        gender: 'male',
+        showName: false,
+        allowDm: true,
+        acceptTerms: true,
+      },
+    });
+    expect(noShow.statusCode).toBe(400);
     expect(insertedValues).toHaveLength(0);
 
     const ok = await app.inject({
@@ -147,9 +172,9 @@ describe('Terms & Agreement + signup enforcement', () => {
         fullName: 'Test Student',
         batchYear: 2017,
         gender: 'male',
+        showName: true,
+        allowDm: true,
         acceptTerms: true,
-        acceptPartnerTerms: true,
-        acceptSponsorTerms: true,
       },
     });
     expect(ok.statusCode).toBe(200);
@@ -157,6 +182,8 @@ describe('Terms & Agreement + signup enforcement', () => {
     expect(insertedValues).toHaveLength(1);
     expect(insertedValues[0]).toMatchObject({
       fullName: 'Test Student',
+      privacyShowName: true,
+      privacyAllowDm: true,
       termsVersion: TERMS_VERSION,
     });
   });

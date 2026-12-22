@@ -26,11 +26,9 @@ const signupSchema = z.object({
   fullName: z.string().trim().min(2).max(60),
   batchYear: z.number().int().min(config.BATCH_YEARS.min).max(config.BATCH_YEARS.max),
   gender: z.enum(['male', 'female']),
-  showName: z.boolean().default(true),
-  allowDm: z.boolean().default(false),
+  showName: z.literal(true),
+  allowDm: z.literal(true),
   acceptTerms: z.literal(true),
-  acceptPartnerTerms: z.literal(true),
-  acceptSponsorTerms: z.literal(true),
 });
 
 export async function createServer(bot: Bot<Ctx>) {
@@ -108,12 +106,12 @@ export async function createServer(bot: Bot<Ctx>) {
     if (!cooldown(`ip:${req.ip}`, 1000)) return reply.code(429).send({ error: 'Too fast. Try again in a moment.' });
     const body = signupSchema.safeParse(req.body);
     if (!body.success) {
-      const termsMissing = body.error.issues.some((i) =>
-        i.path.includes('acceptTerms') || i.path.includes('acceptPartnerTerms') || i.path.includes('acceptSponsorTerms'),
+      const consentMissing = body.error.issues.some((i) =>
+        i.path.includes('acceptTerms') || i.path.includes('showName') || i.path.includes('allowDm'),
       );
       return reply.code(400).send({
-        error: termsMissing
-          ? 'You must read and agree to ALL Terms & Agreements (Platform Terms, Partner Data Sharing & Terms, and Event Sponsor Terms) to join.'
+        error: consentMissing
+          ? 'You must agree to show your name, allow messages from club members, and accept the Terms and Agreement of Zemen Labs to join.'
           : 'Please fill in every field correctly.',
       });
     }

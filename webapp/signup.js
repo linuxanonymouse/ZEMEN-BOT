@@ -40,61 +40,32 @@ fetch('/api/batch-years')
   })
   .catch(() => err('Could not load batch years. Close and reopen this page.'));
 
-fetch('/api/terms')
-  .then((r) => r.json())
-  .then((doc) => {
-    const box = $('termsBox');
-    box.replaceChildren();
-    const intro = document.createElement('p');
-    intro.textContent = doc.intro;
-    box.append(intro);
-    for (const sec of doc.sections || []) {
-      const wrap = document.createElement('div');
-      const h4 = document.createElement('h4');
-      h4.textContent = sec.title;
-      wrap.append(h4);
-      for (const pText of sec.paragraphs || []) {
-        const p = document.createElement('p');
-        p.textContent = pText;
-        wrap.append(p);
-      }
-      box.append(wrap);
-    }
-  })
-  .catch(() => {
-    $('termsBox').textContent = 'Read our full Terms & Agreement at /terms.';
-  });
-
-const consentIds = ['agreeTerms', 'agreePartners', 'agreeSponsors'];
-function consentSummary() {
-  const n = consentIds.filter((id) => $(id) && $(id).checked).length;
-  const el = $('agreeCount');
-  if (el) {
-    el.textContent = n === 3
-      ? '✓ All 3 required agreements accepted'
-      : `Required agreements: ${n} of 3 accepted (all 3 required to register)`;
-    el.style.color = n === 3 ? 'var(--good)' : 'var(--accent-hi)';
-  }
-  return n === 3;
+const requiredIds = ['show', 'dm', 'agree'];
+function allAgreed() {
+  return requiredIds.every((id) => !!($(id) && $(id).checked));
 }
-consentIds.forEach((id) => {
-  if ($(id)) $(id).addEventListener('change', () => { consentSummary(); err(''); });
+function syncSubmitState() {
+  $('go').disabled = !auth || !allAgreed();
+}
+
+requiredIds.forEach((id) => {
+  if ($(id)) $(id).addEventListener('change', () => { syncSubmitState(); err(''); });
 });
-consentSummary();
+syncSubmitState();
 
 setTimeout(() => {
   auth = auth || resolveSignupAuth();
   if (!auth) {
     err('Open this page from the Telegram bot (tap Sign up in the bot).');
-    $('go').disabled = true;
   }
+  syncSubmitState();
 }, 150);
 
 $('f').addEventListener('submit', async (e) => {
   e.preventDefault();
   err('');
   auth = auth || resolveSignupAuth();
-  if (!auth) return err('Open this page from the Telegram bot.');
+  if (!auth) { syncSubmitState(); return err('Open this page from the Telegram bot.'); }
 
   const fullName = $('name').value.trim();
   const batchYear = Number($('year').value);
@@ -102,8 +73,9 @@ $('f').addEventListener('submit', async (e) => {
   if (fullName.length < 2) return err('Please enter your full name.');
   if (!batchYear) return err('Please choose your batch year.');
   if (!g) return err('Please choose your gender.');
-  if (!consentSummary()) {
-    return err('You must check ALL 3 boxes to agree to the Platform Terms, Partner Data Sharing & Terms, and Event Sponsor Terms before registering.');
+  if (!allAgreed()) {
+    syncSubmitState();
+    return err('You must agree to show your name, allow messages from club members, and accept the Terms and Agreement of Zemen Labs.');
   }
 
   $('go').disabled = true;
@@ -120,15 +92,13 @@ $('f').addEventListener('submit', async (e) => {
         gender: g.value,
         showName: $('show').checked,
         allowDm: $('dm').checked,
-        acceptTerms: $('agreeTerms').checked,
-        acceptPartnerTerms: $('agreePartners').checked,
-        acceptSponsorTerms: $('agreeSponsors').checked,
+        acceptTerms: $('agree').checked,
       }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       err(data.error || 'Something went wrong.');
-      $('go').disabled = false;
+      syncSubmitState();
       $('go').textContent = 'Join the club';
       return;
     }
@@ -147,7 +117,7 @@ $('f').addEventListener('submit', async (e) => {
     $('pass').classList.add('show');
   } catch {
     err('Network error. Check your connection and try again.');
-    $('go').disabled = false;
+    syncSubmitState();
     $('go').textContent = 'Join the club';
   }
 });
