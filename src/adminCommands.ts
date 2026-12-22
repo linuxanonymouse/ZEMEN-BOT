@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { InlineKeyboard, InputFile, type Bot } from 'grammy';
 import type { Ctx } from './bot.js';
 import { signBrowserToken, signScannerToken } from './auth/initData.js';
-import { config, ensurePublicUrl, isOwner } from './config.js';
+import { config, isOwner } from './config.js';
 import { membersCsv } from './services/adminDashboard.js';
 import { addAdmin, isAdmin, listAdmins, removeAdmin, resolveTarget, setVerified } from './services/admins.js';
 import { flaggedStudents, pendingVerification } from './services/flags.js';
@@ -71,8 +71,8 @@ export function registerAdmin(bot: Bot<Ctx>) {
   // The dashboard: who joined, with a QR code or the bot link, with name and batch.
   bot.command('dashboard', async (ctx) => {
     if (!(await guard(ctx))) return;
-    const publicUrl = await ensurePublicUrl();
-    if (!publicUrl) return ctx.reply('The dashboard needs PUBLIC_URL (or wait for the auto HTTPS tunnel).');
+    const publicUrl = config.PUBLIC_URL;
+    if (!publicUrl) return ctx.reply('The dashboard needs PUBLIC_URL (https://...) in .env.');
     const kb = new InlineKeyboard().webApp('📊 Open dashboard', `${publicUrl}/admin`);
     if (ctx.from && publicUrl.startsWith('https://')) {
       const tok = signBrowserToken({ id: ctx.from.id, username: ctx.from.username, firstName: ctx.from.first_name }, config.BOT_TOKEN);
@@ -84,8 +84,8 @@ export function registerAdmin(bot: Bot<Ctx>) {
   // Web QR Scanner & Validator interface (opens in browser with signed session token or password login).
   bot.command('scanner', async (ctx) => {
     if (!(await guard(ctx))) return;
-    const publicUrl = await ensurePublicUrl();
-    if (!publicUrl) return ctx.reply('The scanner needs PUBLIC_URL (or wait for the auto HTTPS tunnel).');
+    const publicUrl = config.PUBLIC_URL;
+    if (!publicUrl) return ctx.reply('The scanner needs PUBLIC_URL (https://...) in .env.');
     const tok = signScannerToken(ctx.from?.username || `admin-${ctx.from?.id}`, config.SESSION_SECRET);
     const url = `${publicUrl}/admin?tab=scanner#auth=${tok}`;
     const kb = publicUrl.startsWith('https://')

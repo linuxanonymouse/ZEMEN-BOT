@@ -32,6 +32,11 @@ const signupSchema = z.object({
 export async function createServer(bot: Bot<Ctx>) {
   const app = Fastify({ logger: true, bodyLimit: 100_000, trustProxy: true });
 
+  app.addHook('onRequest', async (_req, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  });
+
   await app.register(fastifyStatic, {
     root: path.resolve('webapp'),
     prefix: '/static/',

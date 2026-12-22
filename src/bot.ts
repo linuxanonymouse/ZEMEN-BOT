@@ -2,7 +2,7 @@ import { and, count, eq } from 'drizzle-orm';
 import { Bot, Context, InlineKeyboard, InputFile } from 'grammy';
 import QRCode from 'qrcode';
 import { signBrowserToken } from './auth/initData.js';
-import { config, ensurePublicUrl } from './config.js';
+import { config } from './config.js';
 import { registerAdmin } from './adminCommands.js';
 import { registerEventAdmin, registerEventAnswers, registerEventPlay } from './eventCommands.js';
 import { isAdmin } from './services/admins.js';
@@ -200,7 +200,7 @@ export function createBot() {
   bot.command('start', async (ctx) => {
     const payload = ctx.match.trim();
     const s = ctx.student;
-    const publicUrl = await ensurePublicUrl();
+    const publicUrl = config.PUBLIC_URL;
     void syncChatMenu(publicUrl, ctx.chat?.id);
     if (s?.status === 'active') {
       if ((payload === 'app' || payload === 'play') && publicUrl) {
@@ -214,7 +214,7 @@ export function createBot() {
     if (s?.status === 'banned') return;
     if (!payload || payload === 'app' || payload === 'play') {
       if (!config.OPEN_SIGNUP) return ctx.reply('Scan the club QR code to join, or ask an admin for one.');
-      if (!publicUrl) return ctx.reply('Sign-up tunnel is still starting up. Try /start again in a few seconds.');
+      if (!publicUrl) return ctx.reply('Sign-up is not configured yet (PUBLIC_URL missing in .env). Tell an admin.');
       const open = buildWebKb(ctx, 'Sign up', `${publicUrl}/signup`);
       return ctx.reply(
         'Welcome to CodeClub Arena! Tap below to sign up (name, batch year, gender) and receive your personal Club QR pass.',
@@ -224,7 +224,7 @@ export function createBot() {
 
     const invite = await findValidInvite(payload);
     if (!invite) return ctx.reply('This invite is invalid or expired. Ask an admin for a fresh QR code.');
-    if (!publicUrl) return ctx.reply('Sign-up tunnel is still starting up. Try /start again in a few seconds.');
+    if (!publicUrl) return ctx.reply('Sign-up is not configured yet (PUBLIC_URL missing in .env). Tell an admin.');
 
     const kb = buildWebKb(ctx, 'Complete sign-up', `${publicUrl}/signup?t=${payload}`);
     return ctx.reply('Welcome to CodeClub Arena! Tap below to finish sign-up (name, batch year, gender).', { reply_markup: kb });
@@ -236,7 +236,7 @@ export function createBot() {
     if (!s || s.status === 'banned') {
       if (ctx.callbackQuery) await ctx.answerCallbackQuery();
       else if (!s) {
-        const publicUrl = await ensurePublicUrl();
+        const publicUrl = config.PUBLIC_URL;
         void syncChatMenu(publicUrl, ctx.chat?.id);
         if (config.OPEN_SIGNUP && publicUrl) {
           await ctx.reply('Sign up first to unlock the bot and get your Club QR pass:', {
@@ -257,19 +257,19 @@ export function createBot() {
   });
 
   const openApp = async (ctx: Ctx) => {
-    const publicUrl = await ensurePublicUrl();
+    const publicUrl = config.PUBLIC_URL;
     void syncChatMenu(publicUrl, ctx.chat?.id);
     return publicUrl
       ? ctx.reply('Tap below to open the game (use "Open in Browser" if iOS Telegram browser asks to return):', {
           reply_markup: buildWebKb(ctx, '🎮 Open Mini App', `${publicUrl}/app`, true),
         })
-      : ctx.reply('The app HTTPS tunnel is still starting up. Please try again in a few seconds.');
+      : ctx.reply('The app is not configured yet (PUBLIC_URL missing in .env).');
   };
   bot.command('app', openApp);
   bot.hears(MENU.app, openApp);
 
   bot.command('menu', async (ctx) => {
-    const publicUrl = await ensurePublicUrl();
+    const publicUrl = config.PUBLIC_URL;
     void syncChatMenu(publicUrl, ctx.chat?.id);
     await ctx.reply('📋 <b>CodeClub Arena Menu</b>\nKeyboard buttons are pinned below the chat box.', {
       ...H,
