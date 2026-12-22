@@ -3,7 +3,7 @@ import { InlineKeyboard, InputFile, type Bot } from 'grammy';
 import type { Ctx } from './bot.js';
 import { signOneTimeAdminLink } from './auth/initData.js';
 import { config, isOwner } from './config.js';
-import { membersCsv } from './services/adminDashboard.js';
+import { membersCsv, removeMember } from './services/adminDashboard.js';
 import { addAdmin, isAdmin, listAdmins, removeAdmin, resolveTarget, setVerified } from './services/admins.js';
 import { flaggedStudents, pendingVerification } from './services/flags.js';
 import { GATED_FROM } from './services/badges.js';
@@ -29,6 +29,7 @@ Send a <b>.json or .txt file</b> — add many questions at once (.txt = the /add
 /pending — students waiting for a check
 /flags — students worth a quick check (signal, not proof)
 /stats — students and question pools
+/removeuser <code>id or @username</code> — remove a user so they can sign up again
 /dashboard — open admin dashboard
 /scanner — open QR scanner web interface
 /admins — list admins
@@ -259,4 +260,17 @@ export function registerAdmin(bot: Bot<Ctx>) {
     });
   manage('addadmin');
   manage('removeadmin');
+
+  bot.command('removeuser', async (ctx) => {
+    if (!(await guard(ctx))) return;
+    if (!ctx.match.trim()) return ctx.reply('Usage: /removeuser <telegram id or @username>');
+    const t = await resolveTarget(ctx.match);
+    if ('error' in t) return ctx.reply(t.error);
+    const r = await removeMember(t.telegramId);
+    if (!r) return ctx.reply(`${t.label} is not registered.`);
+    bot.api
+      .sendMessage(r.telegramId, '🔄 Your account was reset by a club admin.\n\nSend /start whenever you are ready to sign up again!')
+      .catch(() => {});
+    return ctx.reply(`🗑️ Removed ${esc(r.name)} (<code>${r.telegramId}</code>). They can now sign up again via /start.`, H);
+  });
 }

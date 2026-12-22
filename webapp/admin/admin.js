@@ -242,6 +242,19 @@ async function toggleBan(telegramId, nextStatus) {
   render();
 }
 
+async function removeMemberNow(m) {
+  if (!window.confirm(`Remove ${m.name} from CodeClub Arena?\n\nThis deletes their account, XP, badges, and event progress so they can sign up again from scratch with /start.`)) return;
+  try {
+    await api('/members/' + m.telegramId, { method: 'DELETE' });
+    toast(`Removed ${m.name} — they can sign up again`);
+    if (S.scanResult && S.scanResult.member && S.scanResult.member.telegramId === m.telegramId) {
+      S.scanResult = null;
+    }
+    await Promise.all([loadMembers(false), loadSummary(), loadReview(), loadEvent()]);
+  } catch { toast('Could not remove member'); }
+  render();
+}
+
 async function downloadCsv() {
   try {
     const r = await fetch('/api/admin/members.csv', {
@@ -550,6 +563,7 @@ function membersTab() {
                     `Batch ${m.batchYear}`,
                     m.gender,
                     m.username ? '@' + m.username : null,
+                    `ID ${m.telegramId}`,
                     `${m.badge} (${m.xp} XP)`,
                   ].filter(Boolean).join(' · '))),
                 h('div', { class: 'btns' },
@@ -560,7 +574,8 @@ function membersTab() {
                   m.verified ? '✓ Verified (Unverify)' : 'Verify In-Person'),
                 m.status === 'banned'
                   ? h('button', { class: 'btn primary small', onclick: () => toggleBan(m.telegramId, 'active') }, 'Activate')
-                  : h('button', { class: 'btn ghost small', onclick: () => toggleBan(m.telegramId, 'banned') }, 'Ban')))))
+                  : h('button', { class: 'btn ghost small', onclick: () => toggleBan(m.telegramId, 'banned') }, 'Ban'),
+                h('button', { class: 'btn danger small', onclick: () => removeMemberNow(m) }, 'Remove & Reset')))))
         : (S.loadingMembers ? h('div', { class: 'skel' }) : h('p', { class: 'muted' }, 'No members match these filters.')),
       S.rows.length < S.total
         ? h('button', { class: 'btn ghost block', disabled: S.loadingMembers, onclick: () => loadMembers(true) },

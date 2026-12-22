@@ -1,6 +1,14 @@
 import { and, count, desc, eq, ilike, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { invites, students } from '../db/schema.js';
+import {
+  badgesLog,
+  eventPlayers,
+  friendships,
+  invites,
+  studentLanguageProgress,
+  students,
+  submissions,
+} from '../db/schema.js';
 
 /**
  * How a member joined.
@@ -88,6 +96,36 @@ export async function setMemberStatus(telegramId: number, status: 'active' | 'ba
     .where(eq(students.telegramId, telegramId))
     .returning({ id: students.id, telegramId: students.telegramId, name: students.fullName, status: students.status });
   return row ?? null;
+}
+
+/**
+ * Permanently removes a member and all dependent records (progress, submissions, badges, friendships,
+ * and event participations) so they can register again from scratch with /start.
+ */
+export async function removeMember(telegramId: number) {
+  return db.transaction(async (tx) => {
+    const [st] = await tx
+      .select({ id: students.id, telegramId: students.telegramId, name: students.fullName, inviteId: students.inviteId })
+      .from(students)
+      .where(eq(students.telegramId, telegramId));
+    if (!st) return null;
+
+    await tx.delete(studentLanguageProgress).where(eq(studentLanguageProgress.studentId, st.id));
+    await tx.delete(submissions).where(eq(submissions.studentId, st.id));
+    await tx.delete(badgesLog).where(eq(badgesLog.studentId, st.id));
+    await tx.delete(friendships).where(or(eq(friendships.requesterId, st.id), eq(friendships.addresseeId, st.id)));
+    await tx.update(eventPlayers).set({ targetId: null }).where(eq(eventPlayers.targetId, st.id));
+    await tx.delete(eventPlayers).where(eq(eventPlayers.studentId, st.id));
+    if (st.inviteId != null) {
+      await tx
+        .update(invites)
+        .set({ uses: sql`greatest(${invites.uses} - 1, 0)` })
+        .where(eq(invites.id, st.inviteId));
+    }
+    await tx.delete(students).where(eq(students.id, st.id));
+
+    return { id: st.id, telegramId: st.telegramId, name: st.name };
+  });
 }
 
 export async function summary() {

@@ -338,6 +338,11 @@
 .tag.qr { background: rgba(52, 211, 122, 0.16); color: var(--good); border-color: rgba(52, 211, 122, 0.35); }
 .tag.link { background: rgba(246, 185, 34, 0.16); color: var(--brand-hi); }
 .tag.warn { background: rgba(248, 113, 113, 0.18); color: var(--bad); border-color: rgba(248, 113, 113, 0.4); }
+.btn.danger {
+  background: rgba(248, 113, 113, 0.14);
+  color: var(--bad);
+  border-color: rgba(248, 113, 113, 0.42);
+}
 
 /* ---------- Integrated Scanner ---------- */
 .sc-cam-box {

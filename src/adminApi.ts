@@ -17,7 +17,8 @@ import {
 import { consumeOneTimeAdminLink } from './auth/initData.js';
 import { config } from './config.js';
 import { setVerified } from './services/admins.js';
-import { members, membersCsv, setMemberStatus, summary } from './services/adminDashboard.js';
+import { members, membersCsv, removeMember, setMemberStatus, summary } from './services/adminDashboard.js';
+import type { Notify } from './services/friends.js';
 import { currentEvent, createEvent, endEvent, eventStats, pauseEvent, setEventName, setMeetNote, startEvent } from './services/events.js';
 import { flaggedStudents, pendingVerification } from './services/flags.js';
 import { createInvite, INVITE_DAYS, INVITE_USES, revokeAllInvites } from './services/invites.js';
@@ -37,7 +38,7 @@ const Query = z.object({
  * - Or Telegram Mini App signed initData / bot-issued admin token (checked against isAdmin)
  * Every response carries Cache-Control: no-store and anti-framing headers.
  */
-export async function registerAdminApi(app: FastifyInstance, getBotUsername?: () => string | undefined) {
+export async function registerAdminApi(app: FastifyInstance, getBotUsername?: () => string | undefined, notify?: Notify) {
   await app.register(
     async (api) => {
       api.addHook('onRequest', async (_req, reply) => {
@@ -144,6 +145,18 @@ export async function registerAdminApi(app: FastifyInstance, getBotUsername?: ()
           if (!body.success) return reply.code(400).send({ error: 'bad_request' });
           const r = await setMemberStatus(id, body.data.status);
           return r ? { ok: true, ...r } : reply.code(404).send({ error: 'not_found' });
+        });
+
+        authed.delete('/members/:telegramId', async (req, reply) => {
+          const id = Number((req.params as { telegramId: string }).telegramId);
+          if (!Number.isSafeInteger(id)) return reply.code(400).send({ error: 'bad_request' });
+          const r = await removeMember(id);
+          if (!r) return reply.code(404).send({ error: 'not_found' });
+          notify?.(
+            r.telegramId,
+            '🔄 Your account was reset by a club admin.\n\nSend /start whenever you are ready to sign up again!',
+          );
+          return { ok: true, removed: r };
         });
 
         authed.post('/invites', async (req, reply) => {

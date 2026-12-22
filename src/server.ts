@@ -87,8 +87,9 @@ export async function createServer(bot: Bot<Ctx>) {
       .header('Content-Security-Policy', adminCsp)
       .sendFile('scanner/index.html'),
   );
-  await registerApi(app, makeNotify(bot));
-  await registerAdminApi(app, () => bot.botInfo?.username);
+  const notify = makeNotify(bot);
+  await registerApi(app, notify);
+  await registerAdminApi(app, () => bot.botInfo?.username, notify);
   await registerScannerApi(app);
 
   // Telegram -> bot (verified by secret token header)
