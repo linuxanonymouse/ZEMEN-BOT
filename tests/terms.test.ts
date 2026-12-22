@@ -79,7 +79,7 @@ describe('Terms & Agreement + signup enforcement', () => {
     insertedValues.length = 0;
   });
 
-  it('includes comprehensive partner data sharing, event sponsor subscriber visibility, and third-party terms clauses', () => {
+  it('includes comprehensive partner data sharing, event sponsor subscriber visibility, and third-party terms clauses without technical internals', () => {
     const fullText = JSON.stringify(TERMS_DOCUMENT).toLowerCase();
     expect(TERMS_DOCUMENT.sections.length).toBeGreaterThanOrEqual(16);
     expect(fullText).toContain('partners');
@@ -87,6 +87,9 @@ describe('Terms & Agreement + signup enforcement', () => {
     expect(fullText).toContain('subscribers');
     expect(fullText).toContain('terms');
     expect(fullText.length).toBeGreaterThan(8000);
+    for (const leak of ['/api/', 'postgresql', 'tgwebappdata', 'membertoken', 'samesite', 'content-security-policy', 'hmac', 'httponly', 'csrf']) {
+      expect(fullText).not.toContain(leak);
+    }
   });
 
   it('serves /api/terms, /terms, and fixed /static/terms.js cleanly', async () => {

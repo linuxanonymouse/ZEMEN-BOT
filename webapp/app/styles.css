@@ -44,6 +44,7 @@ html, body {
   background-color: var(--bg);
   color: var(--ink);
   font: 16px/1.45 var(--font);
+  overflow-x: clip;
   -webkit-overflow-scrolling: touch;
 }
 body {
@@ -58,8 +59,25 @@ button { font: inherit; color: inherit; }
 .muted { color: var(--muted); }
 .ico { display: inline-grid; place-items: center; line-height: 0; }
 
-.screen { padding: 18px 16px calc(var(--tabbar) + var(--safe-b) + 28px); max-width: 560px; margin: 0 auto; display: grid; gap: 16px; align-content: start; }
+.screen {
+  padding: 18px 16px calc(var(--tabbar) + var(--safe-b) + 28px);
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-content: start;
+}
+.screen > * { min-width: 0; }
 .screen.flow { padding-bottom: calc(96px + var(--safe-b)); }
+html.kb-open .tabbar { display: none; }
+html.kb-open .screen { padding: 12px 14px 20px; gap: 10px; }
+html.kb-open .ev-puzzle-card {
+  max-height: min(38vh, 230px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
 h2.title { font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; color: var(--brand-hi); }
 h3.sub { font-size: 16px; font-weight: 650; }
 
@@ -104,10 +122,11 @@ h3.sub { font-size: 16px; font-weight: 650; }
 .bar.thin { height: 8px; }
 
 /* ---------- cards, rows, buttons ---------- */
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: grid; gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.card > * { min-width: 0; }
 .card.tap { cursor: pointer; text-align: left; width: 100%; transition: transform .12s, background .15s; }
 .card.tap:active { transform: scale(.985); background: var(--surface-hi); }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .list { display: grid; gap: 10px; }
 .row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; width: 100%; text-align: left; }
 button.row { cursor: pointer; transition: transform .12s, background .15s; }
@@ -239,17 +258,32 @@ details p { margin-top: 8px; color: var(--muted); font-size: 15px; }
 /* ---- event game ---- */
 .evcard { border-color: rgba(246, 185, 34, 0.45); background: linear-gradient(160deg, var(--surface-hi), var(--surface)); }
 .evcard .tag { font-size: 12px; }
-.evprompt { display: grid; gap: 10px; }
+.evprompt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.evprompt > * { min-width: 0; }
 .ptext { margin: 0; white-space: pre-wrap; line-height: 1.55; overflow-wrap: anywhere; }
 code.ic { font-family: var(--mono); background: var(--wash); padding: 2px 7px; border-radius: 8px; overflow-wrap: anywhere; word-break: break-all; }
 .evsteps { display: flex; gap: 6px; }
 .evsteps b { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
 .evsteps b.on { background: var(--brand); }
-.ev-answer-bar { display: grid; gap: 10px; }
-.input { width: 100%; min-height: 50px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; font-family: var(--mono); }
+.ev-answer-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.ev-answer-row { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.ev-answer-row .input { flex: 1 1 170px; min-width: 0; }
+.ev-answer-row .btn { flex: 0 0 auto; min-width: 112px; }
+.input { width: 100%; min-width: 0; min-height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; font-family: var(--mono); }
 .input:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .reveal { grid-template-columns: 1fr; text-align: center; padding: 28px 20px; }
 .reveal-name { font-size: 30px; font-weight: 800; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+
+@media (max-width: 400px) {
+  .screen { padding-left: 12px; padding-right: 12px; gap: 12px; }
+  .card { padding: 14px 12px; }
+  .plate { padding: 16px 14px; }
+  .plate-tier { font-size: 28px; }
+  .plate-xp strong { font-size: 24px; }
+  .stats { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+  .qr-img { width: 170px; height: 170px; }
+  .ev-answer-row .btn { width: 100%; }
+}
 
 .clue-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .clue-box { background: rgba(6, 43, 19, 0.7); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }

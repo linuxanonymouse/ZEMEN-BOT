@@ -495,11 +495,11 @@ function eventScreen() {
             : h('button', { class: 'btn primary small', onclick: startEvCamera }, 'Scan QR Camera'),
           h('label', { class: 'btn ghost small ev-file-btn' }, 'Upload QR Photo',
             h('input', { type: 'file', accept: 'image/*', capture: 'environment', onchange: handleEvQrImage }))),
-        h('div', { class: 'ev-answer-bar' },
-          h('input', { class: 'input', type: 'text', value: S.evScanInput, placeholder: 'Or paste their QR token', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
+        h('div', { class: 'ev-answer-bar ev-answer-row' },
+          h('input', { id: 'ev-scan-input', class: 'input', type: 'text', value: S.evScanInput, placeholder: 'Or paste their QR token', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'send',
             oninput: (e) => { S.evScanInput = e.target.value; },
             onkeydown: (e) => { if (e.key === 'Enter') sendEventScan(S.evScanInput); } }),
-          h('button', { class: 'btn primary block', disabled: S.busy, onclick: () => sendEventScan(S.evScanInput) }, S.busy ? 'Validating…' : 'Validate QR Pass'))));
+          h('button', { class: 'btn primary', disabled: S.busy, onclick: () => sendEventScan(S.evScanInput) }, S.busy ? 'Validating…' : 'Validate QR'))));
   }
   if (v.state === 'done') {
     const r = v.reveal;
@@ -512,18 +512,18 @@ function eventScreen() {
       h('p', { class: 'small muted' }, `People verified so far: ${v.rounds || 1}. Seen anytime in Profile.`),
       h('button', { class: 'btn primary block', disabled: S.busy, onclick: nextRoundNow }, 'Continue to next person'));
   }
-  // play (inline answer box so it never overlaps the tabbar on iOS)
+  // play (inline answer box + keyboard-safe scrolling so both puzzle & input stay visible on mobile)
   return h('main', { class: 'screen' }, head,
     h('div', { class: 'evsteps', role: 'img', 'aria-label': `Stage ${v.stage} of ${v.total}` },
       Array.from({ length: v.total }, (_, i) => h('b', { class: i < v.stage ? 'on' : '' }))),
-    h('section', { class: 'card' },
+    h('section', { class: 'card ev-puzzle-card' },
       h('h3', { class: 'sub' }, `${v.round > 1 ? 'Round ' + v.round + ' · ' : ''}Stage ${v.stage} of ${v.total} · ${v.title}`),
       promptNode(v.blocks)),
-    h('section', { class: 'card ev-answer-bar' },
-      h('input', { class: 'input', type: 'text', value: S.evInput, placeholder: 'Type your answer', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'send', 'aria-label': 'Your answer',
+    h('section', { class: 'card ev-answer-bar ev-answer-row' },
+      h('input', { id: 'ev-answer-input', class: 'input', type: 'text', value: S.evInput, placeholder: 'Type your answer', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'send', 'aria-label': 'Your answer',
         oninput: (e) => { S.evInput = e.target.value; },
         onkeydown: (e) => { if (e.key === 'Enter') sendEventAnswer(); } }),
-      h('button', { class: 'btn primary block', disabled: S.busy, onclick: sendEventAnswer }, S.busy ? 'Checking…' : 'Check answer')));
+      h('button', { class: 'btn primary', disabled: S.busy, onclick: sendEventAnswer }, S.busy ? 'Checking…' : 'Check answer')));
 }
 
 function playScreen() {
@@ -1017,21 +1017,67 @@ function readLeft() {
   return ms;
 }
 
-const inPlay = () => (S.view === 'question' && !!S.q && !S.qEmpty) || ((S.view === 'event' || (S.view === 'tab' && S.tab === 'event')) && !!S.ev && S.ev.state === 'play');
+// Only shield timed MCQ questions when switching away; never blur interactive text-input event puzzles on mobile keyboard focus.
+const inPlay = () => S.view === 'question' && !!S.q && !S.qEmpty;
+const isField = (el) => !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
+let lastInputAt = 0;
+let baseViewportH = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 0;
+
+function updateKeyboardClass() {
+  const vv = window.visualViewport;
+  const curH = vv ? vv.height : window.innerHeight;
+  if (!isField(document.activeElement) && curH > baseViewportH) baseViewportH = curH;
+  const shrunk = baseViewportH > 0 && curH < baseViewportH - 130;
+  const open = isField(document.activeElement) || shrunk;
+  document.documentElement.classList.toggle('kb-open', open);
+}
+
+function revealFocusedField(el) {
+  if (!isField(el)) return;
+  const target = el.closest('.ev-answer-bar') || el;
+  const scrollNow = () => {
+    if (!target.isConnected) return;
+    try { target.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch { /* ignore */ }
+  };
+  setTimeout(scrollNow, 120);
+  setTimeout(scrollNow, 340);
+}
+
+document.addEventListener('focusin', (e) => {
+  if (!isField(e.target)) return;
+  lastInputAt = Date.now();
+  S.covered = false;
+  document.documentElement.classList.add('kb-open');
+  revealFocusedField(e.target);
+});
+
+document.addEventListener('focusout', () => {
+  lastInputAt = Date.now();
+  setTimeout(updateKeyboardClass, 180);
+});
+
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    updateKeyboardClass();
+    if (isField(document.activeElement)) revealFocusedField(document.activeElement);
+  });
+}
 
 function cover() {
   if (S.covered || S.gate) return;
   if (!inPlay()) return;
   if (Date.now() - BOOT_AT < 1500) return;
-  // On iOS WKWebView, focusing an input/keyboard can briefly emit blur: never cover while typing.
-  const active = document.activeElement;
-  if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+  if (isField(document.activeElement) || Date.now() - lastInputAt < 1200) return;
   S.covered = true; render();
 }
 const BOOT_AT = Date.now();
-document.addEventListener('visibilitychange', () => { if (document.hidden) cover(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) cover();
+  else if (S.covered) { S.covered = false; render(); }
+});
 window.addEventListener('blur', cover);
 try { if (tg) tg.onEvent('deactivated', cover); } catch { /* optional */ }
+try { if (tg) tg.onEvent('viewportChanged', updateKeyboardClass); } catch { /* optional */ }
 const coverEl = () => h('button', { class: 'cover', onclick: () => { S.covered = false; render(); } },
   h('b', null, 'Question hidden'), h('span', null, 'The app lost focus. Tap to continue.'));
 
@@ -1039,6 +1085,11 @@ const coverEl = () => h('button', { class: 'cover', onclick: () => { S.covered =
 const TABS = [['home', 'Home', 'home'], ['learn', 'Learn', 'learn'], ['play', 'Play', 'play'], ['ranks', 'Ranks', 'ranks'], ['event', 'Event', 'event'], ['profile', 'Profile', 'user']];
 
 function render() {
+  const prevActive = document.activeElement;
+  const activeId = prevActive && prevActive.id && root.contains(prevActive) ? prevActive.id : null;
+  const selStart = activeId && typeof prevActive.selectionStart === 'number' ? prevActive.selectionStart : null;
+  const selEnd = activeId && typeof prevActive.selectionEnd === 'number' ? prevActive.selectionEnd : null;
+
   if (S.gate) { root.replaceChildren(gateScreen(S.gate[0], S.gate[1], S.gate[2])); return; }
   if (!S.me) { root.replaceChildren(h('main', { class: 'screen' }, h('div', { class: 'skel' }), h('div', { class: 'skel' }))); return; }
   document.documentElement.dataset.tier = S.view === 'result' && S.result ? S.result.badge : S.me.badge;
@@ -1060,6 +1111,16 @@ function render() {
   }
   if (S.overlay && S.result) kids.push(overlayEl());
   root.replaceChildren(...kids);
+  if (activeId) {
+    const nextEl = document.getElementById(activeId);
+    if (nextEl && typeof nextEl.focus === 'function') {
+      try { nextEl.focus({ preventScroll: true }); } catch { nextEl.focus(); }
+      if (selStart !== null && typeof nextEl.setSelectionRange === 'function') {
+        try { nextEl.setSelectionRange(selStart, selEnd ?? selStart); } catch { /* ignore */ }
+      }
+    }
+  }
+  updateKeyboardClass();
   if (S.tab === 'event' && S.ev && S.ev.state === 'hunt' && S.evScanning && evStream) {
     requestAnimationFrame(tickEvCamera);
   }
