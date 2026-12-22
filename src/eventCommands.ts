@@ -1,5 +1,7 @@
 import { InlineKeyboard, type Bot } from 'grammy';
 import type { Ctx } from './bot.js';
+import { db } from './db/client.js';
+import { tracks, type Student } from './db/schema.js';
 import { isAdmin } from './services/admins.js';
 import { parseGame } from './services/eventPuzzles.js';
 import {
@@ -28,7 +30,6 @@ import {
 } from './services/events.js';
 import { MENU } from './menu.js';
 import { esc } from './util.js';
-import type { Student } from './db/schema.js';
 
 const H = { parse_mode: 'HTML' as const };
 
@@ -174,6 +175,7 @@ export function registerEventPlay(bot: Bot<Ctx>) {
 
   bot.command('event', openEvent);
   bot.hears(MENU.event, openEvent); // the "🎯 Event game" button under the chat box
+  bot.hears(/^(?:🎯\s*)?event\s*game$/i, openEvent);
 
   // Everyone you found so far (the same list the app shows in Profile, under Friends).
   bot.command('meet', async (ctx) => {
@@ -208,7 +210,16 @@ export function registerEventPlay(bot: Bot<Ctx>) {
       no_context: 'Choose your course first with /context, then tap Join again.',
       inactive: 'Your account is not active yet.',
     };
-    await ctx.answerCallbackQuery({ text: msg[r.kind]! });
+    await ctx.answerCallbackQuery({ text: msg[r.kind]!, show_alert: r.kind !== 'joined' });
+    if (r.kind === 'no_context') {
+      const allTracks = await db.select().from(tracks).orderBy(tracks.id);
+      if (allTracks.length) {
+        const kb = new InlineKeyboard();
+        for (const t of allTracks) kb.text(t.name, `t:${t.id}`).row();
+        await ctx.reply('Pick your track and language first, then tap /event to join:', { reply_markup: kb });
+      }
+      return;
+    }
     if (r.kind !== 'joined') return;
 
     await ctx.editMessageText(`✅ You joined "${e.name}".`).catch(() => {});

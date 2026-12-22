@@ -220,7 +220,8 @@ export async function eventStats(event: EventRow) {
 }
 
 export function puzzleText(event: EventRow, p: PlayerRow): string {
-  const z = p.puzzles[p.stage]!;
+  const z = p.puzzles[p.stage] ?? p.puzzles[0];
+  if (!z) return `<b>${esc(event.name)}</b>\nNo puzzle stages found. Tap /event to refresh.`;
   return (
     `<b>${esc(event.name)}</b>\nStage ${p.stage + 1} of ${p.puzzles.length} · ${z.title}\n\n${z.prompt}\n\n` +
     `Send your answer as a message. You can try as many times as you like.`
@@ -371,7 +372,19 @@ export async function eventView(me: Student, opts: { openWindow?: boolean } = {}
     return { ...base, state: 'done', rounds: p.met.length, reveal: t ? { name: t.name, batchYear: t.batchYear } : null };
   }
   if (opts.openWindow) await openAnswerWindow(p.id);
-  const z = p.puzzles[p.stage]!;
+  const z = p.puzzles[p.stage];
+  if (!z) {
+    // Self-heal if stage slipped past puzzle length without finishedAt.
+    const [u] = await db
+      .update(eventPlayers)
+      .set({ finishedAt: new Date(), awaitingUntil: null })
+      .where(eq(eventPlayers.id, p.id))
+      .returning();
+    const updated = u ?? p;
+    if (!updated.targetId) return { ...base, state: 'no_partner' };
+    const t = await revealTarget(me, updated);
+    return { ...base, state: 'done', rounds: updated.met.length, reveal: t ? { name: t.name, batchYear: t.batchYear } : null };
+  }
   return { ...base, total: p.puzzles.length, round: p.met.length + 1, state: 'play', stage: p.stage + 1, title: z.title, blocks: promptBlocks(z.prompt) };
 }
 

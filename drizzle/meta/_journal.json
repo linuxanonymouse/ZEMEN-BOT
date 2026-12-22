@@ -50,6 +50,13 @@
       "when": 1796666482270,
       "tag": "0006_verified_badges",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797930409728,
+      "tag": "0007_member_qr_tokens",
+      "breakpoints": true
     }
   ]
 }

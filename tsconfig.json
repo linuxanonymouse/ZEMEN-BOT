@@ -11,5 +11,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src", "api", "tests", "drizzle.config.ts"]
+  "include": ["src", "api", "tests/*.test.ts", "drizzle.config.ts"]
 }

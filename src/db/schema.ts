@@ -63,6 +63,7 @@ export const students = pgTable(
     privacyAllowDm: boolean('privacy_allow_dm').notNull().default(false),
     activeLanguageId: integer('active_language_id').references(() => languages.id),
     inviteId: integer('invite_id').references(() => invites.id),
+    memberToken: text('member_token').unique(),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

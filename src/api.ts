@@ -1,12 +1,13 @@
 import { count, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { verifyInitData } from './auth/initData.js';
+import { resolveAuthHeader } from './auth/initData.js';
 import { config } from './config.js';
 import { db } from './db/client.js';
 import { languages, questions, students, tracks, type Student } from './db/schema.js';
 import { canUse, FEATURE_MIN_BADGE, type Feature } from './services/access.js';
 import { BADGES, badgeBandProgress, badgeForXp, levelForXp, xpToNextBadge } from './services/badges.js';
+import { ensureMemberToken, renderMemberQr } from './services/memberQr.js';
 import { answerQuestion, getLanguageXp, getQuestion, nextQuestion, readWaitMs, timeLeftMs, useHint } from './services/questions.js';
 import { aheadBehind, leaderboard, myLanguageLevels, myRank, peersBehind, solvedCount } from './services/stats.js';
 import {
@@ -90,9 +91,7 @@ export async function registerApi(app: FastifyInstance, notify: Notify) {
   await app.register(
     async (api) => {
       api.addHook('preHandler', async (req, reply) => {
-        const header = req.headers.authorization ?? '';
-        if (!header.startsWith('tma ')) return reply.code(401).send({ error: 'unauthorized' });
-        const user = verifyInitData(header.slice(4), config.BOT_TOKEN);
+        const user = resolveAuthHeader(req.headers.authorization, config.BOT_TOKEN);
         if (!user) return reply.code(401).send({ error: 'unauthorized' });
         const [s] = await db.select().from(students).where(eq(students.telegramId, user.id));
         if (!s) return reply.code(403).send({ error: 'not_registered' });
@@ -102,6 +101,21 @@ export async function registerApi(app: FastifyInstance, notify: Notify) {
       });
 
       api.get('/me', async (req) => mePayload(req.student!));
+
+      api.get('/my-qr', async (req) => {
+        const s = req.student!;
+        const token = await ensureMemberToken(s);
+        const qr = await renderMemberQr(token);
+        return {
+          token,
+          payload: qr.payload,
+          qrDataUrl: qr.dataUrl,
+          fullName: s.fullName,
+          batchYear: s.batchYear,
+          status: s.status,
+          verified: !!s.verifiedAt,
+        };
+      });
 
       api.get('/catalog', async (req) => {
         const s = req.student!;

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { InlineKeyboard, InputFile, type Bot } from 'grammy';
 import type { Ctx } from './bot.js';
-import { config, isOwner } from './config.js';
+import { signBrowserToken, signScannerToken } from './auth/initData.js';
+import { config, ensurePublicUrl, isOwner } from './config.js';
 import { membersCsv } from './services/adminDashboard.js';
 import { addAdmin, isAdmin, listAdmins, removeAdmin, resolveTarget, setVerified } from './services/admins.js';
 import { flaggedStudents, pendingVerification } from './services/flags.js';
@@ -28,6 +29,8 @@ Send a <b>.json or .txt file</b> — add many questions at once (.txt = the /add
 /pending — students waiting for a check
 /flags — students worth a quick check (signal, not proof)
 /stats — students and question pools
+/dashboard — open admin dashboard
+/scanner — open QR scanner web interface
 /admins — list admins
 /addadmin <code>id or @username</code> — owners only
 /removeadmin <code>id or @username</code> — owners only\n\n<b>Event game (always on)</b>\n/newgame — make a new game (send it alone to see how)\n/games — list games\n/delgame <code>id</code> — hide a game · /gameon <code>id</code> — bring it back\n/eventnote <code>text</code> — where and when to meet\n/eventname <code>name</code> — rename the event\n/eventstats — numbers\n/approveall — activate anyone still waiting`;
@@ -68,8 +71,30 @@ export function registerAdmin(bot: Bot<Ctx>) {
   // The dashboard: who joined, with a QR code or the bot link, with name and batch.
   bot.command('dashboard', async (ctx) => {
     if (!(await guard(ctx))) return;
-    if (!config.PUBLIC_URL) return ctx.reply('The dashboard needs PUBLIC_URL (an https address) in .env.');
-    await ctx.reply('Open the admin dashboard:', { reply_markup: new InlineKeyboard().webApp('📊 Open dashboard', `${config.PUBLIC_URL}/admin`) });
+    const publicUrl = await ensurePublicUrl();
+    if (!publicUrl) return ctx.reply('The dashboard needs PUBLIC_URL (or wait for the auto HTTPS tunnel).');
+    const kb = new InlineKeyboard().webApp('📊 Open dashboard', `${publicUrl}/admin`);
+    if (ctx.from && publicUrl.startsWith('https://')) {
+      const tok = signBrowserToken({ id: ctx.from.id, username: ctx.from.username, firstName: ctx.from.first_name }, config.BOT_TOKEN);
+      kb.row().url('🌐 Open in Browser', `${publicUrl}/admin#auth=${tok}`);
+    }
+    await ctx.reply('Open the admin dashboard:', { reply_markup: kb });
+  });
+
+  // Web QR Scanner & Validator interface (opens in browser with signed session token or password login).
+  bot.command('scanner', async (ctx) => {
+    if (!(await guard(ctx))) return;
+    const publicUrl = await ensurePublicUrl();
+    if (!publicUrl) return ctx.reply('The scanner needs PUBLIC_URL (or wait for the auto HTTPS tunnel).');
+    const tok = signScannerToken(ctx.from?.username || `admin-${ctx.from?.id}`, config.SESSION_SECRET);
+    const url = `${publicUrl}/admin?tab=scanner#auth=${tok}`;
+    const kb = publicUrl.startsWith('https://')
+      ? new InlineKeyboard().url('📷 Open QR Scanner', url)
+      : undefined;
+    await ctx.reply(`📷 <b>Member QR Scanner</b>\nOpen in your browser to scan & validate member QR codes:\n${url}`, {
+      ...H,
+      ...(kb ? { reply_markup: kb } : {}),
+    });
   });
 
   // Everyone who joined, as a spreadsheet file.

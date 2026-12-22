@@ -10,7 +10,14 @@ import { invites, students } from '../db/schema.js';
 export type JoinSource = 'qr' | 'link';
 export const sourceOf = (inviteId: number | null): JoinSource => (inviteId == null ? 'link' : 'qr');
 
-export type MemberFilter = { source?: JoinSource; batch?: number; q?: string; limit?: number; offset?: number };
+export type MemberFilter = {
+  source?: JoinSource;
+  batch?: number;
+  status?: 'active' | 'pending' | 'banned';
+  q?: string;
+  limit?: number;
+  offset?: number;
+};
 
 /** Escapes % and _ so a search like "100%" is a plain text search, not a wildcard. */
 const likeSafe = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -20,6 +27,7 @@ export function where(f: MemberFilter): SQL | undefined {
   if (f.source === 'qr') parts.push(isNotNull(students.inviteId));
   if (f.source === 'link') parts.push(isNull(students.inviteId));
   if (f.batch) parts.push(eq(students.batchYear, f.batch));
+  if (f.status) parts.push(eq(students.status, f.status));
   const q = f.q?.trim().replace(/^@/, '');
   if (q) {
     const pat = `%${likeSafe(q)}%`;
@@ -36,11 +44,15 @@ export async function members(f: MemberFilter) {
   const rows = await db
     .select({
       id: students.id,
+      telegramId: students.telegramId,
       name: students.fullName,
       batchYear: students.batchYear,
       gender: students.gender,
       username: students.username,
       status: students.status,
+      xp: students.xp,
+      badge: students.badge,
+      verifiedAt: students.verifiedAt,
       inviteId: students.inviteId,
       joinedAt: students.createdAt,
     })
@@ -49,13 +61,43 @@ export async function members(f: MemberFilter) {
     .orderBy(desc(students.createdAt), desc(students.id))
     .limit(limit)
     .offset(offset);
-  return { total: n, rows: rows.map((r) => ({ ...r, source: sourceOf(r.inviteId), joinedAt: r.joinedAt.toISOString() })) };
+  return {
+    total: n,
+    rows: rows.map((r) => ({
+      id: r.id,
+      telegramId: r.telegramId,
+      name: r.name,
+      batchYear: r.batchYear,
+      gender: r.gender,
+      username: r.username,
+      status: r.status,
+      xp: r.xp,
+      badge: r.badge,
+      verified: !!r.verifiedAt,
+      inviteId: r.inviteId,
+      source: sourceOf(r.inviteId),
+      joinedAt: r.joinedAt.toISOString(),
+    })),
+  };
+}
+
+export async function setMemberStatus(telegramId: number, status: 'active' | 'banned') {
+  const [row] = await db
+    .update(students)
+    .set({ status })
+    .where(eq(students.telegramId, telegramId))
+    .returning({ id: students.id, telegramId: students.telegramId, name: students.fullName, status: students.status });
+  return row ?? null;
 }
 
 export async function summary() {
   const [t] = await db
     .select({
       total: sql<number>`count(*)::int`,
+      active: sql<number>`count(*) filter (where ${students.status} = 'active')::int`,
+      pending: sql<number>`count(*) filter (where ${students.status} = 'pending')::int`,
+      banned: sql<number>`count(*) filter (where ${students.status} = 'banned')::int`,
+      verified: sql<number>`count(*) filter (where ${students.verifiedAt} is not null)::int`,
       qr: sql<number>`count(${students.inviteId})::int`,
       day: sql<number>`count(*) filter (where ${students.createdAt} > now() - interval '24 hours')::int`,
       week: sql<number>`count(*) filter (where ${students.createdAt} > now() - interval '7 days')::int`,
@@ -85,6 +127,10 @@ export async function summary() {
   const now = Date.now();
   return {
     total: t?.total ?? 0,
+    active: t?.active ?? 0,
+    pending: t?.pending ?? 0,
+    banned: t?.banned ?? 0,
+    verified: t?.verified ?? 0,
     qr: t?.qr ?? 0,
     link: (t?.total ?? 0) - (t?.qr ?? 0),
     last24h: t?.day ?? 0,

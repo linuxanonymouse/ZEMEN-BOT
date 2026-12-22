@@ -1,10 +1,63 @@
 // CodeClub Arena Mini App. No build step: plain ES modules, DOM built with textContent only (no innerHTML on user data).
 const tg = window.Telegram && window.Telegram.WebApp;
 if (tg) {
-  tg.ready();
-  tg.expand();
-  document.documentElement.dataset.scheme = tg.colorScheme || '';
+  try { tg.ready(); tg.expand(); } catch { /* optional */ }
+  document.documentElement.dataset.scheme = tg.colorScheme || 'dark';
 }
+
+// Resilient iOS Telegram / browser auth resolution:
+// 1. #auth=<browserToken> from bot's "Open in Browser" button (persisted in localStorage)
+// 2. tg.initData (standard Mini App)
+// 3. #tgWebAppData=... or ?tgWebAppData=... or sessionStorage (iOS WKWebView fallback)
+const STORAGE_BR = 'cc_browser_token';
+const STORAGE_TMA = 'cc_tma_init_data';
+
+function extractAuth() {
+  try {
+    const hash = location.hash ? location.hash.slice(1) : '';
+    const hp = new URLSearchParams(hash);
+    const brFromHash = hp.get('auth');
+    if (brFromHash && brFromHash.startsWith('br.')) {
+      try { localStorage.setItem(STORAGE_BR, brFromHash); } catch { /* private mode */ }
+      try { sessionStorage.setItem(STORAGE_BR, brFromHash); } catch { /* ignore */ }
+      try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
+      return { kind: 'bearer', token: brFromHash };
+    }
+
+    const tmaDirect = tg && tg.initData;
+    if (tmaDirect) {
+      try { sessionStorage.setItem(STORAGE_TMA, tmaDirect); } catch { /* ignore */ }
+      return { kind: 'tma', token: tmaDirect };
+    }
+
+    const tmaFromHash = hp.get('tgWebAppData');
+    if (tmaFromHash) {
+      try { sessionStorage.setItem(STORAGE_TMA, tmaFromHash); } catch { /* ignore */ }
+      return { kind: 'tma', token: tmaFromHash };
+    }
+
+    const sp = new URLSearchParams(location.search);
+    const tmaFromSearch = sp.get('tgWebAppData');
+    if (tmaFromSearch) {
+      try { sessionStorage.setItem(STORAGE_TMA, tmaFromSearch); } catch { /* ignore */ }
+      return { kind: 'tma', token: tmaFromSearch };
+    }
+
+    const tgStored = sessionStorage.getItem('__telegram__initParams');
+    if (tgStored) {
+      const parsed = JSON.parse(tgStored);
+      if (parsed && parsed.tgWebAppData) return { kind: 'tma', token: parsed.tgWebAppData };
+    }
+
+    const cachedTma = sessionStorage.getItem(STORAGE_TMA);
+    if (cachedTma) return { kind: 'tma', token: cachedTma };
+
+    const cachedBr = sessionStorage.getItem(STORAGE_BR) || localStorage.getItem(STORAGE_BR);
+    if (cachedBr) return { kind: 'bearer', token: cachedBr };
+  } catch { /* storage blocked */ }
+  return null;
+}
+
 const root = document.getElementById('app');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ATTEMPT_MULT = [1, 0.6, 0.3];
@@ -46,9 +99,12 @@ const icon = (name, size = 22) => {
 
 // ---------- state ----------
 const S = {
+  auth: extractAuth(),
+  botUsername: null,
   ev: null, // event screen data (from /event)
   evInput: '',
   me: null,
+  myQr: null,
   tab: 'home',
   view: 'tab', // tab | question | result
   catalog: null,
@@ -74,13 +130,19 @@ const S = {
 
 // ---------- api ----------
 async function api(path, body) {
+  const auth = S.auth || extractAuth();
+  if (auth) S.auth = auth;
+  const authHeader = auth ? `${auth.kind} ${auth.token}` : '';
   const res = await fetch('/api/v1' + path, {
     method: body ? 'POST' : 'GET',
-    headers: { authorization: 'tma ' + ((tg && tg.initData) || ''), ...(body ? { 'content-type': 'application/json' } : {}) },
+    headers: { authorization: authHeader, ...(body ? { 'content-type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 401 && S.auth && S.auth.kind === 'bearer') {
+      try { localStorage.removeItem(STORAGE_BR); sessionStorage.removeItem(STORAGE_BR); } catch { /* ignore */ }
+    }
     const e = new Error(data.error || 'request_failed');
     e.status = res.status;
     e.code = data.error;
@@ -114,20 +176,25 @@ const haptic = (kind) => {
   } catch { /* optional */ }
 };
 const toast = (msg) => {
-  document.querySelectorAll('.toast').forEach((x) => x.remove()); // one message at a time
+  document.querySelectorAll('.toast').forEach((x) => x.remove());
   const t = h('div', { class: 'toast', role: 'status' }, msg);
   document.body.append(t);
-  setTimeout(() => t.remove(), 2200);
+  setTimeout(() => t.remove(), 2400);
 };
 const msgFor = (e) =>
-  e.code === 'slow_down' ? 'Slow down a little.' : e.status === 401 ? 'Session expired. Close the app and open it again.' : 'Something went wrong. Try again.';
+  e.code === 'slow_down' ? 'Slow down a little.' : e.status === 401 ? 'Session expired. Open the app again from the bot.' : 'Something went wrong. Try again.';
 
 const bar = (frac, thin) =>
   h('div', { class: 'bar' + (thin ? ' thin' : ''), role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(frac * 100) },
     h('i', { style: `width:${Math.round(Math.min(1, Math.max(0, frac)) * 100)}%` }));
 const chip = (tier) => h('span', { class: 'chip', 'data-tier': tier }, tier);
 
-// ---------- syntax highlight (small, safe: builds text nodes) ----------
+const brandHeader = () =>
+  h('div', { class: 'brandbar' },
+    h('img', { class: 'brand-logo', src: '/static/assets/logo.jpg', alt: 'CodeClub logo' }),
+    h('span', { class: 'brand-name' }, 'CodeClub Arena'));
+
+// ---------- syntax highlight ----------
 const KEYWORDS = 'const|let|var|function|return|if|else|for|while|import|from|export|def|class|in|of|new|async|await|print|None|True|False|try|catch|except|with|as|throw|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|JOIN|ORDER|BY|GROUP|AND|OR|NOT|NULL';
 function highlight(code, lang) {
   const hash = /^(python|py|bash|sh|shell|yaml)$/i.test(lang);
@@ -147,14 +214,37 @@ function highlight(code, lang) {
 
 // ---------- screens ----------
 function gateScreen(title, text, retry) {
-  return h('main', { class: 'gate' }, h('h1', null, title), h('p', { class: 'muted' }, text),
-    retry ? h('button', { class: 'btn primary', onclick: () => { S.gate = null; S.me = null; boot(); } }, 'Try again') : null);
+  const botUrl = S.botUsername ? `https://t.me/${encodeURIComponent(S.botUsername)}?start=play` : null;
+  return h('main', { class: 'gate' },
+    h('img', { class: 'gate-logo', src: '/static/assets/logo.jpg', alt: 'CodeClub Arena' }),
+    h('h1', null, title),
+    h('p', { class: 'muted' }, text),
+    botUrl ? h('a', { class: 'btn primary', href: botUrl }, 'Open in Telegram Bot') : null,
+    retry ? h('button', { class: 'btn ghost', onclick: () => { S.gate = null; S.me = null; boot(); } }, 'Try again') : null);
+}
+
+function qrPassCard() {
+  const q = S.myQr;
+  if (!q) {
+    return h('section', { class: 'card' },
+      h('div', { class: 'card-head' },
+        h('div', null, h('h3', { class: 'sub' }, '🪪 Club QR Pass'), h('p', { class: 'muted small' }, 'Show at club check-in to verify registration.')),
+        h('button', { class: 'btn primary small', onclick: loadMyQr }, 'Show QR')));
+  }
+  return h('section', { class: 'card qr-card' },
+    h('div', { class: 'card-head', style: 'width:100%' },
+      h('h3', { class: 'sub' }, '🪪 Your Club QR Pass'),
+      h('span', { class: 'tag' }, q.verified ? 'Verified' : 'Registered')),
+    h('div', { class: 'qr-wrap' }, h('img', { class: 'qr-img', src: q.qrDataUrl, alt: 'Member QR Code' })),
+    h('div', { class: 'qr-token' }, q.token),
+    h('p', { class: 'small muted' }, 'Admins can scan this QR code to confirm your membership.'));
 }
 
 function homeScreen() {
   const m = S.me;
   const a = m.active;
   return h('main', { class: 'screen' },
+    brandHeader(),
     h('header', { class: 'top' },
       h('div', { class: 'avatar' }, m.name.trim().charAt(0).toUpperCase()),
       h('div', { class: 'who' }, h('h1', null, m.name), h('p', { class: 'muted' }, 'Batch ' + m.batchYear)),
@@ -175,6 +265,7 @@ function homeScreen() {
           h('h3', { class: 'sub' }, 'Pick what to learn'),
           h('p', { class: 'muted' }, 'Choose a track and a language. You can switch any time and keep your progress.'),
           h('button', { class: 'btn primary block', onclick: () => go('learn') }, 'Choose a language')),
+    qrPassCard(),
     m.languages.length
       ? h('section', { class: 'card' },
           h('h3', { class: 'sub' }, 'Your languages'),
@@ -204,7 +295,9 @@ function learnScreen() {
   }
   const t = S.catalog.tracks.find((x) => x.id === S.learnTrack);
   return h('main', { class: 'screen' },
-    h('h2', { class: 'title' }, t.name),
+    h('div', { class: 'card-head' },
+      h('h2', { class: 'title' }, t.name),
+      h('button', { class: 'btn ghost small', onclick: () => { S.learnTrack = null; render(); } }, 'All tracks')),
     h('div', { class: 'list' }, t.languages.map((l) =>
       h('button', { class: 'row', 'data-tier': l.badge, disabled: l.questions === 0 || S.busy, onclick: () => chooseLanguage(l.id) },
         h('div', { class: 'grow' },
@@ -253,7 +346,6 @@ function questionScreen() {
 
 function resultScreen() {
   const r = S.result;
-  const q = S.q;
   const xpEl = h('div', { class: 'gain' }, r.correct ? `+${r.xpGain} XP` : '+0 XP');
   if (r.correct && !reduced) countUp(xpEl, r.xpGain);
   return h('main', { class: 'screen flow', 'data-tier': r.badge },
@@ -294,24 +386,23 @@ function overlayEl() {
     h('button', { class: 'btn primary', onclick: () => { S.overlay = false; render(); } }, 'Keep going'));
 }
 
-/** A visible notice under every question: it is copied with the text and it is on screen for image tools (Circle to Search, Gemini, Siri). */
-
 // ---------- event game (hidden person) ----------
 function eventCard() {
-  const e = S.me.event;
-  if (!e) return null;
-  const line = !e.joined
-    ? 'A hidden person is waiting. Tap to join and play now.'
-    : (e.finished ? 'You solved it. See who it is.' : 'It is live. Solve your puzzle to find your person.');
+  const e = S.me && S.me.event;
+  const line = !e
+    ? 'Tap to open the Club Event Hunt.'
+    : !e.joined
+      ? 'A hidden person is waiting. Tap to join and play now.'
+      : (e.finished ? 'You solved it. See who it is.' : 'It is live. Solve your puzzle to find your person.');
   return h('button', { class: 'card tap evcard', onclick: openEvent },
-    h('div', { class: 'card-head' }, h('h3', { class: 'sub' }, '🎯 ' + e.name), h('span', { class: 'tag' }, 'Live')),
+    h('div', { class: 'card-head' }, h('h3', { class: 'sub' }, '🎯 ' + (e ? e.name : 'Event Game')), h('span', { class: 'tag' }, 'Live')),
     h('p', { class: 'muted' }, line));
 }
 
 function promptNode(blocks) {
   const wrap = h('div', { class: 'evprompt' });
   let p = null;
-  for (const b of blocks) {
+  for (const b of blocks || []) {
     if (b.t === 'pre') { p = null; wrap.append(h('pre', { class: 'code' }, h('code', null, b.v))); continue; }
     const fresh = p === null;
     if (fresh) { p = h('p', { class: 'ptext' }); wrap.append(p); }
@@ -330,7 +421,7 @@ function eventScreen() {
       h('h2', { class: 'title' }, "Couldn't load the game"),
       h('p', null, v.setup
         ? 'The event tables are not set up in the database yet. An admin must run the database migration (npm run db:migrate), then reopen this screen.'
-        : 'This is a problem on our side, not a missing game. Try again in a moment. If it keeps happening, tell an admin.'),
+        : 'Could not load the event right now. Tap Try again below.'),
       h('button', { class: 'btn primary', onclick: () => { S.ev = null; render(); loadEvent(); } }, 'Try again')));
   }
   if (v.none) {
@@ -339,8 +430,10 @@ function eventScreen() {
       h('p', null, 'The club admins have not opened a game. Keep learning and check back soon.'),
       h('button', { class: 'btn primary', onclick: () => go('learn') }, 'Go to Learn')));
   }
-  const head = [h('h2', { class: 'title' }, '🎯 ' + v.event.name),
-    v.event.meetNote ? h('p', { class: 'muted' }, '📍 ' + v.event.meetNote) : null];
+  const head = [
+    h('h2', { class: 'title' }, '🎯 ' + v.event.name),
+    v.event.meetNote ? h('p', { class: 'muted' }, '📍 ' + v.event.meetNote) : null,
+  ];
 
   if (v.state === 'join') {
     return h('main', { class: 'screen' }, head,
@@ -349,7 +442,7 @@ function eventScreen() {
         h('p', null, 'Someone from the club is waiting for you. Solve the puzzles for your course to learn who it is, then go and meet them.'),
         h('div', { class: 'note' }, h('b', null, 'Good to know'),
           h('span', null, 'You are only paired with someone of your own gender. If you join, the person who solves their puzzle sees your name and batch.')),
-        h('button', { class: 'btn primary block', disabled: S.busy, onclick: joinEventNow }, 'Join and play now')));
+        h('button', { class: 'btn primary block', disabled: S.busy, onclick: joinEventNow }, S.busy ? 'Joining…' : 'Join and play now')));
   }
   if (v.state === 'no_partner') {
     return h('main', { class: 'screen' }, head,
@@ -359,7 +452,7 @@ function eventScreen() {
   }
   if (v.state === 'done') {
     const r = v.reveal;
-    return h('main', { class: 'screen flow' }, head,
+    return h('main', { class: 'screen' }, head,
       h('section', { class: 'plate reveal' },
         h('div', { class: 'plate-level' }, 'You cracked it'),
         r ? h('div', { class: 'reveal-name' }, r.name) : h('div', { class: 'reveal-name' }, 'Ask an admin'),
@@ -368,18 +461,18 @@ function eventScreen() {
       h('p', { class: 'small muted' }, `People found so far: ${v.rounds || 1}. You can see them any time in Profile, under Friends.`),
       h('button', { class: 'btn primary block', disabled: S.busy, onclick: nextRoundNow }, 'Find another person'));
   }
-  // play
-  return h('main', { class: 'screen flow' }, head,
+  // play (inline answer box so it never overlaps the tabbar on iOS)
+  return h('main', { class: 'screen' }, head,
     h('div', { class: 'evsteps', role: 'img', 'aria-label': `Stage ${v.stage} of ${v.total}` },
       Array.from({ length: v.total }, (_, i) => h('b', { class: i < v.stage ? 'on' : '' }))),
     h('section', { class: 'card' },
       h('h3', { class: 'sub' }, `${v.round > 1 ? 'Round ' + v.round + ' · ' : ''}Stage ${v.stage} of ${v.total} · ${v.title}`),
       promptNode(v.blocks)),
-    h('div', { class: 'actionbar' },
+    h('section', { class: 'card ev-answer-bar' },
       h('input', { class: 'input', type: 'text', value: S.evInput, placeholder: 'Type your answer', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'send', 'aria-label': 'Your answer',
         oninput: (e) => { S.evInput = e.target.value; },
         onkeydown: (e) => { if (e.key === 'Enter') sendEventAnswer(); } }),
-      h('button', { class: 'btn primary', disabled: S.busy, onclick: sendEventAnswer }, 'Check answer')));
+      h('button', { class: 'btn primary block', disabled: S.busy, onclick: sendEventAnswer }, S.busy ? 'Checking…' : 'Check answer')));
 }
 
 function playScreen() {
@@ -431,6 +524,7 @@ function profileScreen() {
       h('div', { class: 'avatar' }, m.name.trim().charAt(0).toUpperCase()),
       h('div', { class: 'who' }, h('h1', null, m.name), h('p', { class: 'muted' }, 'Batch ' + m.batchYear)),
       chip(m.badge)),
+    qrPassCard(),
     h('section', { class: 'card' },
       h('h3', { class: 'sub' }, 'Badge path'),
       h('div', { class: 'path' }, m.badges.map((b) =>
@@ -527,8 +621,12 @@ async function copyCode(code) {
   try { await navigator.clipboard.writeText(code); toast('Copied'); } catch { toast('Press and hold the code to copy it'); }
 }
 
+async function loadMyQr() {
+  try { S.myQr = await api('/my-qr'); render(); } catch (e) { toast(msgFor(e)); }
+}
+
 async function loadMeet() {
-  try { S.meet = (await api('/meetups')).rows; } catch (e) { S.meet = []; }
+  try { S.meet = (await api('/meetups')).rows; } catch { S.meet = []; }
   render();
 }
 async function nextRoundNow() {
@@ -567,9 +665,9 @@ async function respondFriend(requestId, accept) {
   } catch (e) { toast(e.status === 404 ? 'That request is no longer available.' : msgFor(e)); await loadFriends(); }
 }
 function removeFriendAsk(friendshipId) {
-  const go = async () => { try { await api('/friends/remove', { friendshipId }); } catch (e) { toast(msgFor(e)); } await loadFriends(); };
-  if (tg && tg.showConfirm) tg.showConfirm('Remove this friend?', (ok) => ok && go());
-  else if (confirm('Remove this friend?')) go();
+  const act = async () => { try { await api('/friends/remove', { friendshipId }); } catch (e) { toast(msgFor(e)); } await loadFriends(); };
+  if (tg && tg.showConfirm) tg.showConfirm('Remove this friend?', (ok) => ok && act());
+  else if (confirm('Remove this friend?')) act();
 }
 function openContact(username) {
   const url = 'https://t.me/' + encodeURIComponent(username);
@@ -584,7 +682,7 @@ function go(tab) {
   if (tab === 'learn') { S.learnTrack = null; loadCatalog(); }
   if (tab === 'ranks') loadRanks();
   if (tab === 'event') { S.ev = null; S.evInput = ''; loadEvent(); }
-  if (tab === 'profile') { S.sugg = null; S.meet = null; loadFriends(); loadMeet(); }
+  if (tab === 'profile') { S.sugg = null; S.meet = null; loadFriends(); loadMeet(); if (!S.myQr) loadMyQr(); }
   if (tab === 'home' || tab === 'play' || tab === 'profile') refreshMe().then(render);
   haptic();
   render();
@@ -708,7 +806,6 @@ async function savePrivacy(key) {
   try { await api('/privacy', p); } catch (e) { S.me.privacy[key] = !p[key]; toast(msgFor(e)); render(); }
 }
 
-/** "Full XP for 0:42" countdown; after it ends the answer is worth half. Updated once a second without re-rendering the question. */
 function timerLine() {
   if (S.lateAt == null) return null;
   const el = h('p', { class: 'muted small timer', role: 'timer' });
@@ -724,7 +821,6 @@ function timerLine() {
   return el;
 }
 
-/** Seconds-of-reading left before "Check answer" works (the server enforces the same rule). */
 function readLeft() {
   const ms = (S.readyAt || 0) - Date.now();
   if (ms > 0 && !S.readTimer) S.readTimer = setTimeout(() => { S.readTimer = null; if (S.view === 'question') render(); }, ms + 60);
@@ -733,11 +829,13 @@ function readLeft() {
 
 const inPlay = () => (S.view === 'question' && !!S.q && !S.qEmpty) || ((S.view === 'event' || (S.view === 'tab' && S.tab === 'event')) && !!S.ev && S.ev.state === 'play');
 
-/** When the app loses focus (Circle to Search, Gemini, app switch) the question is covered until the student taps. */
 function cover() {
   if (S.covered || S.gate) return;
   if (!inPlay()) return;
   if (Date.now() - BOOT_AT < 1500) return;
+  // On iOS WKWebView, focusing an input/keyboard can briefly emit blur: never cover while typing.
+  const active = document.activeElement;
+  if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
   S.covered = true; render();
 }
 const BOOT_AT = Date.now();
@@ -773,24 +871,42 @@ function render() {
   if (S.overlay && S.result) kids.push(overlayEl());
   root.replaceChildren(...kids);
 
-  if (tg) {
+  if (tg && tg.BackButton) {
     const back = S.view !== 'tab' || (S.tab === 'learn' && S.learnTrack !== null);
     try { back ? tg.BackButton.show() : tg.BackButton.hide(); } catch { /* optional */ }
   }
 }
 
-if (tg) {
-  tg.BackButton.onClick(() => {
-    if (S.view !== 'tab') { S.view = 'tab'; S.tab = 'home'; refreshMe().then(render); }
-    else if (S.tab === 'learn' && S.learnTrack !== null) S.learnTrack = null;
-    render();
-  });
+if (tg && tg.BackButton) {
+  try {
+    tg.BackButton.onClick(() => {
+      if (S.view !== 'tab') { S.view = 'tab'; S.tab = 'home'; refreshMe().then(render); }
+      else if (S.tab === 'learn' && S.learnTrack !== null) S.learnTrack = null;
+      render();
+    });
+  } catch { /* optional */ }
 }
 
 // ---------- boot ----------
 async function boot() {
-  if (!tg || !tg.initData) {
-    S.gate = ['Open this from Telegram', 'This app only works inside the CodeClub Arena bot. Tap the Play button next to the message box, or tap Open app in the bot and then the button it sends.'];
+  try {
+    const info = await fetch('/api/bot-info').then((r) => r.json()).catch(() => ({}));
+    if (info && info.botUsername) S.botUsername = info.botUsername;
+  } catch { /* optional */ }
+
+  S.auth = extractAuth();
+  if (!S.auth) {
+    // Give iOS WKWebView a brief moment to populate Telegram.WebApp.initData if loaded slowly
+    await new Promise((r) => setTimeout(r, 200));
+    S.auth = extractAuth();
+  }
+
+  if (!S.auth) {
+    S.gate = [
+      'Open from Telegram Bot',
+      'Tap "Open in Telegram Bot" below and press /app (or "Open Mini App" / "Open in Browser") to sign in automatically.',
+      true,
+    ];
     return render();
   }
   render();
@@ -798,10 +914,10 @@ async function boot() {
     S.me = await api('/me');
   } catch (e) {
     S.gate =
-      e.code === 'not_registered' ? ['Join the club first', 'Scan the club QR code in the bot and finish sign-up. Then open the app again.']
+      e.code === 'not_registered' ? ['Join the club first', 'Open the bot and finish sign-up first, then reopen the app.']
       : e.code === 'pending' ? ['Waiting for approval', 'An admin needs to approve your sign-up. You will get a message in the bot.']
       : e.code === 'banned' ? ['Access removed', 'Contact a club admin if you think this is a mistake.']
-      : e.status === 401 ? ['Session expired', 'Close the app and open it again from the bot.']
+      : e.status === 401 ? ['Session expired', 'Tap Open in Telegram Bot below and reopen the app.', true]
       : ['Could not load', e.status ? `The server answered with an error (${e.status}). Tell a club admin if it keeps happening.` : 'No connection to the server. Check your internet.', true];
   }
   render();

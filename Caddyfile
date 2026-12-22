@@ -1,4 +1,4 @@
-{$DOMAIN} {
+{$DOMAIN::80} {
 	encode gzip
-	reverse_proxy bot:3000
+	reverse_proxy bot:{$BOT_PORT:9134}
 }

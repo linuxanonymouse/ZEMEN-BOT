@@ -1,11 +1,14 @@
 import { createBot } from './bot.js';
 import { BOT_COMMANDS } from './commands.js';
-import { config } from './config.js';
+import { config, ensurePublicUrl } from './config.js';
 import { sql } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
 import { createServer } from './server.js';
+import { seedCatalog, seedSampleQuestionsIfEmpty } from './services/seed.js';
 
 await runMigrations();
+await seedCatalog();
+await seedSampleQuestionsIfEmpty();
 
 const bot = createBot();
 await bot.init();
@@ -26,7 +29,23 @@ if (config.PUBLIC_URL) {
 } else {
   await bot.api.deleteWebhook();
   void bot.start({ allowed_updates: ['message', 'callback_query'] });
-  console.log('Long polling mode (no PUBLIC_URL). The sign-up Mini App needs HTTPS and will not open.');
+  console.log('Long polling mode.');
+  if (config.TUNNEL_METRICS_URL) {
+    void (async () => {
+      for (let i = 0; i < 30; i++) {
+        const url = await ensurePublicUrl();
+        if (url) {
+          await bot.api
+            .setChatMenuButton({ menu_button: { type: 'web_app', text: 'Play', web_app: { url: `${url}/app` } } })
+            .catch((e) => console.warn('setChatMenuButton failed', e));
+          console.log(`Auto HTTPS tunnel ready: ${url}`);
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      console.warn('Auto HTTPS tunnel did not become ready in time.');
+    })();
+  }
 }
 
 const shutdown = async () => {

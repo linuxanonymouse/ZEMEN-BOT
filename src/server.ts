@@ -1,25 +1,27 @@
 import path from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
-import { webhookCallback, type Bot } from 'grammy';
+import { InputFile, webhookCallback, type Bot } from 'grammy';
 import { z } from 'zod';
-import { verifyInitData } from './auth/initData.js';
+import { verifyBrowserToken, verifyInitData } from './auth/initData.js';
 import { config } from './config.js';
 import { db } from './db/client.js';
 import { students } from './db/schema.js';
 import { eq } from 'drizzle-orm';
-import { listAdmins } from './services/admins.js';
 import { consumeInvite, findValidInvite } from './services/invites.js';
-import { cooldown } from './util.js';
+import { newMemberToken, renderMemberQr } from './services/memberQr.js';
+import { cooldown, esc } from './util.js';
 import type { Ctx } from './bot.js';
 import { mainMenu } from './menu.js';
 import { registerAdminApi } from './adminApi.js';
 import { registerApi } from './api.js';
+import { registerScannerApi } from './scannerApi.js';
 import { makeNotify } from './notify.js';
 
 const signupSchema = z.object({
-  initData: z.string().min(10),
-  token: z.string().min(20).max(64).optional(), // missing = open sign-up (needs admin approval)
+  initData: z.string().min(10).optional(),
+  browserToken: z.string().min(10).optional(),
+  token: z.string().min(20).max(64).optional(), // missing = open sign-up
   fullName: z.string().trim().min(2).max(60),
   batchYear: z.number().int().min(config.BATCH_YEARS.min).max(config.BATCH_YEARS.max),
   gender: z.enum(['male', 'female']),
@@ -39,11 +41,17 @@ export async function createServer(bot: Bot<Ctx>) {
   app.get('/', async () => ({ ok: true, name: 'CodeClub Arena' }));
   app.get('/health', async () => ({ ok: true }));
   app.get('/api/batch-years', async () => config.BATCH_YEARS);
-  app.get('/signup', (_req, reply) => reply.sendFile('signup.html'));
+  app.get('/api/bot-info', async () => ({
+    botUsername: bot.botInfo?.username ?? null,
+    openSignup: config.OPEN_SIGNUP,
+  }));
+  app.get('/signup', (_req, reply) => reply.header('Cache-Control', 'no-cache').sendFile('signup.html'));
   app.get('/app', (_req, reply) => reply.header('Cache-Control', 'no-cache').sendFile('app/index.html'));
   app.get('/admin', (_req, reply) => reply.header('Cache-Control', 'no-cache').sendFile('admin/index.html'));
+  app.get('/scanner', (_req, reply) => reply.header('Cache-Control', 'no-cache').sendFile('scanner/index.html'));
   await registerApi(app, makeNotify(bot));
-  await registerAdminApi(app);
+  await registerAdminApi(app, () => bot.botInfo?.username);
+  await registerScannerApi(app);
 
   // Telegram -> bot (verified by secret token header)
   // Only in webhook mode: grammY refuses long polling once webhookCallback has been created.
@@ -59,8 +67,12 @@ export async function createServer(bot: Bot<Ctx>) {
     const body = signupSchema.safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'Please fill in every field correctly.' });
 
-    // Identity comes ONLY from the signed initData.
-    const user = verifyInitData(body.data.initData, config.BOT_TOKEN);
+    // Identity comes ONLY from the signed initData or bot-signed browserToken.
+    const user = body.data.initData
+      ? verifyInitData(body.data.initData, config.BOT_TOKEN)
+      : body.data.browserToken
+        ? verifyBrowserToken(body.data.browserToken, config.BOT_TOKEN)
+        : null;
     if (!user) return reply.code(401).send({ error: 'Could not verify your Telegram account. Reopen sign-up from the bot.' });
     if (!cooldown(user.id, 2000)) return reply.code(429).send({ error: 'Too fast. Try again in a moment.' });
 
@@ -73,6 +85,7 @@ export async function createServer(bot: Bot<Ctx>) {
 
     // Every new member is active at once: there is no admin approval step any more.
     const status = 'active' as const;
+    const memberToken = newMemberToken();
     try {
       await db.transaction(async (tx) => {
         if (invite && !(await consumeInvite(tx, invite.id))) throw new Error('invite_exhausted');
@@ -86,6 +99,7 @@ export async function createServer(bot: Bot<Ctx>) {
           privacyShowName: body.data.showName,
           privacyAllowDm: body.data.allowDm,
           inviteId: invite?.id ?? null,
+          memberToken,
         });
       });
     } catch (e) {
@@ -96,15 +110,28 @@ export async function createServer(bot: Bot<Ctx>) {
       return reply.code(500).send({ error: 'Something went wrong. Try again.' });
     }
 
-    // Fire-and-forget: the student is already registered, so never block the response on Telegram.
+    const qr = await renderMemberQr(memberToken);
+
+    // Fire-and-forget: send welcome + personal QR pass to Telegram chat.
     void bot.api
-      .sendMessage(
-        user.id,
-        '🎉 You are in! Use /context to choose what to learn, then /next for your first question. /help for the guide.',
-        { reply_markup: mainMenu },
-      )
-      .catch((e) => req.log.warn({ err: e }, 'welcome DM failed'));
-    return { ok: true, status };
+      .sendPhoto(user.id, new InputFile(qr.png, 'club-pass-qr.png'), {
+        caption:
+          `🎉 <b>Welcome to CodeClub Arena, ${esc(body.data.fullName)}!</b>\n\n` +
+          `Here is your personal Club QR Pass.\nToken: <code>${esc(memberToken)}</code>\n\n` +
+          `Use /context to pick what to learn, /next for a question, or /myqr anytime to view this pass.`,
+        parse_mode: 'HTML',
+        reply_markup: mainMenu,
+      })
+      .catch(() =>
+        bot.api
+          .sendMessage(
+            user.id,
+            '🎉 You are in! Use /context to choose what to learn, then /next for your first question. /myqr shows your Club QR Pass.',
+            { reply_markup: mainMenu },
+          )
+          .catch((e) => req.log.warn({ err: e }, 'welcome DM failed')),
+      );
+    return { ok: true, status, memberToken, qrPayload: qr.payload, qrDataUrl: qr.dataUrl };
   });
 
   return app;

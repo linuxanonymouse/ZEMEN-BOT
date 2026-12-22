@@ -1,7 +1,8 @@
 import { and, count, eq } from 'drizzle-orm';
 import { Bot, Context, InlineKeyboard, InputFile } from 'grammy';
 import QRCode from 'qrcode';
-import { config } from './config.js';
+import { signBrowserToken } from './auth/initData.js';
+import { config, ensurePublicUrl } from './config.js';
 import { registerAdmin } from './adminCommands.js';
 import { registerEventAdmin, registerEventAnswers, registerEventPlay } from './eventCommands.js';
 import { isAdmin } from './services/admins.js';
@@ -9,6 +10,7 @@ import { db } from './db/client.js';
 import { languages, questions, studentLanguageProgress as slp, students, tracks, type Student } from './db/schema.js';
 import { badgeEmoji, badgeForXp, badgeBandProgress, BADGES, levelForXp, progressBar, tierForXp, xpToNextBadge } from './services/badges.js';
 import { createInvite, findValidInvite, INVITE_DAYS, INVITE_USES, revokeAllInvites } from './services/invites.js';
+import { ensureMemberToken, renderMemberQr } from './services/memberQr.js';
 import { answerLimitMs, answerQuestion, getLanguageXp, getQuestion, nextQuestion, useHint, type AnswerResult } from './services/questions.js';
 import { aheadBehind, leaderboard, myLanguageLevels, peerLabel, peersBehind, solvedCount } from './services/stats.js';
 import { MENU, mainMenu } from './menu.js';
@@ -155,30 +157,76 @@ export function createBot() {
     return ctx.reply(`Active students: ${st?.n ?? 0}\nPending: ${pe?.n ?? 0}\n\nQuestion pools:\n${lines}`);
   });
 
+  const syncedChats = new Map<number, string>();
+  let menuSyncedGlobal: string | undefined;
+  const syncChatMenu = async (url: string | undefined, chatId?: number) => {
+    if (!url || !url.startsWith('https://')) return;
+    const menu_button = { type: 'web_app' as const, text: 'Play', web_app: { url: `${url}/app` } };
+    if (menuSyncedGlobal !== url) {
+      menuSyncedGlobal = url;
+      await bot.api.setChatMenuButton({ menu_button }).catch(() => {
+        menuSyncedGlobal = undefined;
+      });
+    }
+    if (chatId && syncedChats.get(chatId) !== url) {
+      syncedChats.set(chatId, url);
+      await bot.api.setChatMenuButton({ chat_id: chatId, menu_button }).catch(() => {
+        syncedChats.delete(chatId);
+      });
+    }
+  };
+
+  bot.command('myid', async (ctx) => {
+    if (!ctx.from) return;
+    return ctx.reply(`Your Telegram ID: <code>${ctx.from.id}</code>`, H);
+  });
+
+  const buildWebKb = (ctx: Ctx, label: string, url: string, includeMenuExtras = false) => {
+    const kb = new InlineKeyboard().webApp(label, url);
+    if (ctx.from && url.startsWith('https://')) {
+      const tok = signBrowserToken(
+        { id: ctx.from.id, username: ctx.from.username, firstName: ctx.from.first_name },
+        config.BOT_TOKEN,
+      );
+      kb.row().url('🌐 Open in Browser', `${url}#auth=${tok}`);
+    }
+    if (includeMenuExtras) {
+      kb.row().text('🎯 Choose Course', 'tracks').text('🎯 Event Game', 'm:ev').row().text('🪪 My QR Pass', 'm:qr');
+    }
+    return kb;
+  };
+
   // ---------- Entry: QR deep link ----------
   bot.command('start', async (ctx) => {
     const payload = ctx.match.trim();
     const s = ctx.student;
+    const publicUrl = await ensurePublicUrl();
+    void syncChatMenu(publicUrl, ctx.chat?.id);
     if (s?.status === 'active') {
-      return ctx.reply('Welcome back! Use the buttons below to pick what to learn and get a question.', { reply_markup: mainMenu });
+      if ((payload === 'app' || payload === 'play') && publicUrl) {
+        return ctx.reply('Tap below to open CodeClub Arena (works in Telegram or Browser):', {
+          reply_markup: buildWebKb(ctx, '🎮 Open Mini App', `${publicUrl}/app`, true),
+        });
+      }
+      return ctx.reply('Welcome back! Use the menu buttons below or tap Play.', { reply_markup: mainMenu });
     }
     if (s?.status === 'pending') return ctx.reply('Your sign-up is waiting for admin approval. Hang tight!');
     if (s?.status === 'banned') return;
-    if (!payload) {
+    if (!payload || payload === 'app' || payload === 'play') {
       if (!config.OPEN_SIGNUP) return ctx.reply('Scan the club QR code to join, or ask an admin for one.');
-      if (!config.PUBLIC_URL) return ctx.reply('Sign-up is not configured yet (PUBLIC_URL missing). Tell an admin.');
-      const open = new InlineKeyboard().webApp('Sign up', `${config.PUBLIC_URL}/signup`);
+      if (!publicUrl) return ctx.reply('Sign-up tunnel is still starting up. Try /start again in a few seconds.');
+      const open = buildWebKb(ctx, 'Sign up', `${publicUrl}/signup`);
       return ctx.reply(
-        'Welcome to CodeClub Arena! Tap below to sign up (name, batch year, gender). An admin approves sign-ups that do not come from the club QR code; with the QR code you get in right away.',
+        'Welcome to CodeClub Arena! Tap below to sign up (name, batch year, gender) and receive your personal Club QR pass.',
         { reply_markup: open },
       );
     }
 
     const invite = await findValidInvite(payload);
     if (!invite) return ctx.reply('This invite is invalid or expired. Ask an admin for a fresh QR code.');
-    if (!config.PUBLIC_URL) return ctx.reply('Sign-up is not configured yet (PUBLIC_URL missing). Tell an admin.');
+    if (!publicUrl) return ctx.reply('Sign-up tunnel is still starting up. Try /start again in a few seconds.');
 
-    const kb = new InlineKeyboard().webApp('Complete sign-up', `${config.PUBLIC_URL}/signup?t=${payload}`);
+    const kb = buildWebKb(ctx, 'Complete sign-up', `${publicUrl}/signup?t=${payload}`);
     return ctx.reply('Welcome to CodeClub Arena! Tap below to finish sign-up (name, batch year, gender).', { reply_markup: kb });
   });
 
@@ -187,7 +235,17 @@ export function createBot() {
     const s = ctx.student;
     if (!s || s.status === 'banned') {
       if (ctx.callbackQuery) await ctx.answerCallbackQuery();
-      else if (!s) await ctx.reply('Scan the club QR code to join.');
+      else if (!s) {
+        const publicUrl = await ensurePublicUrl();
+        void syncChatMenu(publicUrl, ctx.chat?.id);
+        if (config.OPEN_SIGNUP && publicUrl) {
+          await ctx.reply('Sign up first to unlock the bot and get your Club QR pass:', {
+            reply_markup: buildWebKb(ctx, 'Sign up', `${publicUrl}/signup`),
+          });
+        } else {
+          await ctx.reply('Scan the club QR code to join, or send /start.');
+        }
+      }
       return;
     }
     if (s.status === 'pending') {
@@ -198,12 +256,56 @@ export function createBot() {
     await next();
   });
 
-  const openApp = (ctx: Ctx) =>
-    config.PUBLIC_URL
-      ? ctx.reply('Tap the button to open the game:', { reply_markup: new InlineKeyboard().webApp('🎮 Open app', `${config.PUBLIC_URL}/app`) })
-      : ctx.reply('The app is not set up yet (PUBLIC_URL is missing).');
+  const openApp = async (ctx: Ctx) => {
+    const publicUrl = await ensurePublicUrl();
+    void syncChatMenu(publicUrl, ctx.chat?.id);
+    return publicUrl
+      ? ctx.reply('Tap below to open the game (use "Open in Browser" if iOS Telegram browser asks to return):', {
+          reply_markup: buildWebKb(ctx, '🎮 Open Mini App', `${publicUrl}/app`, true),
+        })
+      : ctx.reply('The app HTTPS tunnel is still starting up. Please try again in a few seconds.');
+  };
   bot.command('app', openApp);
   bot.hears(MENU.app, openApp);
+
+  bot.command('menu', async (ctx) => {
+    const publicUrl = await ensurePublicUrl();
+    void syncChatMenu(publicUrl, ctx.chat?.id);
+    await ctx.reply('📋 <b>CodeClub Arena Menu</b>\nKeyboard buttons are pinned below the chat box.', {
+      ...H,
+      reply_markup: mainMenu,
+    });
+    if (publicUrl) {
+      await ctx.reply('Quick launch:', {
+        reply_markup: buildWebKb(ctx, '🎮 Open Mini App', `${publicUrl}/app`, true),
+      });
+    }
+  });
+
+  const showMyQr = async (ctx: Ctx) => {
+    const s = ctx.student!;
+    const token = await ensureMemberToken(s);
+    const { png } = await renderMemberQr(token);
+    await ctx.replyWithPhoto(new InputFile(png, 'club-pass-qr.png'), {
+      caption:
+        `🪪 <b>${esc(s.fullName)}</b> · Batch ${s.batchYear}\n` +
+        `Personal Club Pass QR Code\n` +
+        `Token: <code>${esc(token)}</code>\n\n` +
+        `Show this QR code to a club admin to check in and verify your registration.`,
+      ...H,
+    });
+  };
+  bot.command('myqr', showMyQr);
+  bot.command('pass', showMyQr);
+  bot.hears(MENU.qr, showMyQr);
+  bot.callbackQuery('m:qr', async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await showMyQr(ctx);
+  });
+  bot.callbackQuery('m:ev', async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await ctx.reply('Tap /event or use the 🎯 Event game button below to play the live event hunt!', { reply_markup: mainMenu });
+  });
 
   const showHelp = (ctx: Ctx) => ctx.reply(HELP, { ...H, reply_markup: mainMenu });
   bot.command('help', showHelp);

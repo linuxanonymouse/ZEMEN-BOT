@@ -1,0 +1,58 @@
+/* CodeClub Arena — Web QR Member Validator */
+.sc-wrap { max-width: 720px; margin: 0 auto; padding: 20px 16px 56px; display: grid; gap: 16px; }
+.sc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.sc-brand { display: flex; align-items: center; gap: 12px; }
+.sc-brand img { width: 46px; height: 46px; border-radius: 13px; border: 2px solid var(--brand); object-fit: cover; box-shadow: 0 6px 18px rgba(0,0,0,0.35); }
+.sc-brand h1 { font-size: 21px; color: var(--brand-hi); margin: 0; }
+.sc-brand p { font-size: 13px; color: var(--muted); margin: 0; }
+
+.sc-login { max-width: 420px; margin: 36px auto 0; width: 100%; }
+.sc-form { display: grid; gap: 14px; }
+.sc-field { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
+.sc-field input {
+  width: 100%; min-height: 48px; padding: 0 14px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 16px;
+}
+.sc-field input:focus { outline: 2px solid var(--brand); border-color: var(--brand); }
+.sc-err { color: var(--bad); font-size: 14px; min-height: 18px; }
+
+.sc-cam-box {
+  position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 360px;
+  border-radius: 16px; overflow: hidden; background: #03190b; border: 1px solid var(--line);
+  display: grid; place-items: center;
+}
+.sc-cam-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sc-reticle {
+  position: absolute; width: min(210px, 60%); aspect-ratio: 1;
+  border: 2.5px solid var(--brand); border-radius: 18px;
+  box-shadow: 0 0 0 9999px rgba(3, 25, 11, 0.42); pointer-events: none;
+}
+.sc-cam-idle { text-align: center; padding: 20px; color: var(--muted); font-size: 14px; display: grid; gap: 8px; justify-items: center; }
+
+.sc-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.sc-controls > * { flex: 1 1 140px; }
+.sc-file-label { position: relative; overflow: hidden; cursor: pointer; }
+.sc-file-label input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+.sc-manual { display: flex; gap: 8px; flex-wrap: wrap; }
+.sc-manual input { flex: 1 1 200px; min-height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 16px; font-family: var(--mono); }
+
+.sc-result { border-width: 2px; animation: fade .2s ease-out; }
+.sc-result.ok { border-color: var(--good); background: linear-gradient(160deg, rgba(52, 211, 122, 0.14), var(--surface)); }
+.sc-result.warn { border-color: var(--brand); background: linear-gradient(160deg, rgba(246, 185, 34, 0.14), var(--surface)); }
+.sc-result.bad { border-color: var(--bad); background: linear-gradient(160deg, rgba(248, 113, 113, 0.14), var(--surface)); }
+.sc-status-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+  font-size: 13px; font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase; width: fit-content;
+}
+.sc-result.ok .sc-status-pill { background: rgba(52, 211, 122, 0.2); color: var(--good); }
+.sc-result.warn .sc-status-pill { background: rgba(246, 185, 34, 0.2); color: var(--brand-hi); }
+.sc-result.bad .sc-status-pill { background: rgba(248, 113, 113, 0.2); color: var(--bad); }
+
+.sc-meta-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 560px) { .sc-meta-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.sc-kv { background: rgba(6, 43, 19, 0.65); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
+.sc-kv span { font-size: 12px; color: var(--muted); }
+.sc-kv strong { font-size: 15px; overflow-wrap: anywhere; }
+
+.sc-hist-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(6, 43, 19, 0.6); border: 1px solid var(--line); }
